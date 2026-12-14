@@ -57,6 +57,11 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	scrollbar-width: none;
 }
 
+/* A trackpad swipe drags the strip itself (see onWheel). */
+.paper-planner .pp-track.is-swiping {
+	scroll-snap-type: none;
+}
+
 .paper-planner .pp-track::-webkit-scrollbar {
 	display: none;
 }
@@ -214,7 +219,11 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	flex: 1;
 	min-width: 0;
 	height: var(--pp-line);
+	min-height: var(--pp-line);
 	padding: 0;
+	resize: none;
+	overflow: hidden;
+	overflow-wrap: anywhere;
 	border: none;
 	border-radius: 0;
 	background: transparent;

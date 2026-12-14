@@ -68,6 +68,11 @@ export class PaperPlannerView extends ItemView {
 	private weekTitleEl!: HTMLElement;
 	private trackEl!: HTMLElement;
 	private settleTimer: number | null = null;
+	/**
+	 * A trackpad swipe in progress: how far it has dragged the strip, and
+	 * whether it has already moved a week (its momentum is then ignored).
+	 */
+	private swipe = { active: false, done: false, dx: 0, timer: 0 };
 	private headerControls: HTMLElement | null = null;
 	/** When the entry menu last opened, so a long press that also fires contextmenu opens it once. */
 	private menuAt = 0;
@@ -124,6 +129,7 @@ export class PaperPlannerView extends ItemView {
 				if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
 				this.settleTimer = window.setTimeout(() => this.settle(), 150);
 			});
+		this.registerDomEvent(this.trackEl, "wheel", (e) => this.onWheel(e), { passive: false });
 		// Keep the current week in view when the pane is resized or first shown.
 		const resize = new ResizeObserver(() => this.center());
 		resize.observe(this.trackEl);
@@ -139,7 +145,7 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(next, "click", () => this.slide(1));
 		this.registerDomEvent(today, "click", () => this.goTo(new Date()));
 		this.registerDomEvent(root, "keydown", (e) => {
-			if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.shiftKey) return;
 			if (e.key === "ArrowLeft") this.slide(-1);
 			else if (e.key === "ArrowRight") this.slide(1);
 			else return;
@@ -162,6 +168,7 @@ export class PaperPlannerView extends ItemView {
 
 	async onClose(): Promise<void> {
 		if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
+		window.clearTimeout(this.swipe.timer);
 		for (const pane of this.panes) this.dropPane(pane);
 		this.panes = [];
 		this.contentEl.empty();
@@ -190,12 +197,51 @@ export class PaperPlannerView extends ItemView {
 		for (const pane of [this.panes[0], this.panes[2]]) for (const day of pane.days) void this.reload(day);
 	}
 
-	/** Scroll to the previous or next week, as a swipe would. */
-	private slide(dir: 1 | -1): void {
+	/** Scroll to the previous or next week (or back to this one, 0), as a swipe would. */
+	private slide(dir: 1 | 0 | -1): void {
 		const width = this.trackEl.clientWidth;
 		if (!width) return;
 		const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.trackEl.scrollTo({ left: (1 + dir) * width, behavior: smooth ? "smooth" : "instant" });
+	}
+
+	/**
+	 * Trackpad swipes move exactly one week. Native scroll snapping fights a
+	 * trackpad's momentum (it springs back, or the momentum carries on into
+	 * the week after), so sideways wheel input drags the strip here instead:
+	 * past a fifth of a week it glides on to the next one and the rest of the
+	 * swipe is ignored; a shorter swipe glides back. Touch scrolls natively.
+	 */
+	private onWheel(e: WheelEvent): void {
+		if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+		e.preventDefault();
+		const width = this.trackEl.clientWidth;
+		if (!width) return;
+		const swipe = this.swipe;
+		// A pause in the events ends the swipe, momentum included.
+		window.clearTimeout(swipe.timer);
+		swipe.timer = window.setTimeout(() => this.endSwipe(), 150);
+		if (swipe.done) return;
+		if (!swipe.active) {
+			swipe.active = true;
+			swipe.dx = 0;
+			this.trackEl.addClass("is-swiping");
+		}
+		swipe.dx = Math.max(-width, Math.min(width, swipe.dx + e.deltaX));
+		this.trackEl.scrollLeft = width + swipe.dx;
+		if (Math.abs(swipe.dx) > Math.min(width / 5, 140)) {
+			swipe.done = true;
+			this.slide(swipe.dx > 0 ? 1 : -1);
+		}
+	}
+
+	private endSwipe(): void {
+		const swipe = this.swipe;
+		if (swipe.active && !swipe.done) this.slide(0);
+		swipe.active = false;
+		swipe.done = false;
+		swipe.dx = 0;
+		this.trackEl.removeClass("is-swiping");
 	}
 
 	/**
@@ -493,7 +539,14 @@ export class PaperPlannerView extends ItemView {
 	): void {
 		day.editing = true;
 		row.className = "pp-entry is-editing";
-		const input = row.createEl("input", { cls: "pp-editor", type: "text", value: initial });
+		// A textarea so a long entry wraps onto the next ruled line as it is typed.
+		// An entry is still one line of the note: Enter saves, line breaks become spaces.
+		const input = row.createEl("textarea", { cls: "pp-editor", attr: { rows: "1", spellcheck: "true" } });
+		input.value = initial;
+		const fit = () => {
+			input.style.height = "";
+			input.style.height = `${input.scrollHeight}px`;
+		};
 		let done = false;
 
 		const finish = (reason: "save" | "enter" | "cancel" | "backspace") => {
@@ -521,11 +574,13 @@ export class PaperPlannerView extends ItemView {
 		};
 
 		input.addEventListener("input", () => {
-			const expanded = expandShortcuts(input.value);
+			const expanded = expandShortcuts(input.value.replace(/\r?\n/g, " "));
 			if (expanded !== input.value) {
+				const end = expanded.length - (input.value.length - input.selectionEnd);
 				input.value = expanded;
-				input.setSelectionRange(expanded.length, expanded.length);
+				input.setSelectionRange(end, end);
 			}
+			fit();
 		});
 		input.addEventListener("keydown", (e) => {
 			if (e.isComposing) return;
@@ -545,6 +600,7 @@ export class PaperPlannerView extends ItemView {
 		this.active = { finish: () => finish("save") };
 		input.focus();
 		input.setSelectionRange(initial.length, initial.length);
+		fit();
 	}
 
 	private wireDrops(day: Day, body: HTMLElement): void {
