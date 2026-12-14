@@ -7,8 +7,8 @@
 A paper-style weekly planner for Obsidian, built on your daily notes.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img alt="The weekly planner showing a week of tasks and notes" src="docs/screenshot-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/week-dark.png">
+  <img alt="A week in the planner with tasks, notes and photos" src="docs/week-light.png">
 </picture>
 
 ## Features
@@ -16,10 +16,28 @@ A paper-style weekly planner for Obsidian, built on your daily notes.
 - **Your daily notes, as a week.** Each line of a day's note is one entry, so everything stays plain Markdown.
 - **Write in place.** Click a line to edit it, Enter for the next one, `[] ` for a task.
 - **Tasks.** Check them off in the planner; finished ones move to the bottom.
-- **Images.** Paste or drop a picture onto a day to add a small thumbnail.
-- **Drag and drop** entries between days.
-- **Recurring entries**, added up to 30 days ahead.
-- **Follows your theme**, light or dark, and fits on mobile.
+- **Recurring entries**, added up to 30 days ahead (see below).
+- **Follows your theme**, light or dark.
+
+### Drag entries between days
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/drag-dark.gif">
+  <img alt="Dragging an entry from Monday to Wednesday" src="docs/drag-light.gif">
+</picture>
+
+### Drop in photos
+
+Paste or drop an image onto a day and it is saved as an attachment and shown as a small thumbnail.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/image-drop-dark.gif">
+  <img alt="Dropping a photo onto Wednesday" src="docs/image-drop-light.gif">
+</picture>
+
+### Fits narrow panes and phones
+
+<img alt="The planner in one column in a narrow pane" src="docs/narrow.png" width="300">
 
 ## Install
 
@@ -43,6 +61,8 @@ Stand-up @ weekdays
 ```
 
 Rules: `daily`, `weekdays`, `weekends`, a list of days (`mon, thu`), `weekly <day>`, `monthly <1-31>`, `yearly MM-DD`.
+
+<img alt="The recurring note next to the planner, which shows the entries on their days" src="docs/recurring.png">
 
 Each entry is added once to its days. Delete or move one and it stays that way. Editing a rule's text counts as a new rule, which fills the days ahead again.
 
