@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { classify, deleteLine, expandShortcuts, insertLine, parseEntries, replaceLine, toggleTask } from "../src/lines";
+import { classify, deleteLine, displayOrder, expandShortcuts, insertLine, parseEntries, replaceLine, toggleTask } from "../src/lines";
 
 const note = "---\ntags: [daily]\n---\n- [ ] Gym\n\nCall mom\n";
 
@@ -52,5 +52,24 @@ describe("edits", () => {
 	test("delete", () => {
 		expect(deleteLine(5, "Call mom")(note).text).toBe("---\ntags: [daily]\n---\n- [ ] Gym\n\n");
 		expect(deleteLine(5, "Nope")(note).text).toBe(note);
+	});
+});
+
+describe("displayOrder", () => {
+	const entries = parseEntries("- [x] done one\nplain\n- [ ] open\n- [X] done two\n![[pic.png]]\n");
+	const raws = (list: { raw: string }[]) => list.map((e) => e.raw);
+
+	test("moves finished tasks after the rest, each group in note order", () => {
+		expect(raws(displayOrder(entries, true))).toEqual([
+			"plain",
+			"- [ ] open",
+			"![[pic.png]]",
+			"- [x] done one",
+			"- [X] done two",
+		]);
+	});
+
+	test("keeps note order when turned off", () => {
+		expect(raws(displayOrder(entries, false))).toEqual(raws(entries));
 	});
 });

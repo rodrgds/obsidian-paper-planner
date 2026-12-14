@@ -127,3 +127,14 @@ export function insertLine(after: number | null, afterExpected: string | null, v
 		return { text: lines.join("\n"), line: at };
 	};
 }
+
+/** The order entries are shown in: with `doneLast`, finished tasks follow
+ * the rest. Each group keeps its order in the note, which is not changed. */
+export function displayOrder(entries: Entry[], doneLast: boolean): Entry[] {
+	if (!doneLast) return entries;
+	const isDone = (entry: Entry) => {
+		const kind = classify(entry.raw);
+		return kind.kind === "task" && kind.checked;
+	};
+	return [...entries.filter((e) => !isDone(e)), ...entries.filter(isDone)];
+}

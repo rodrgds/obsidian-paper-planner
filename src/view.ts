@@ -13,6 +13,7 @@ import { dailyPath, editDailyNote } from "./dailyNotes";
 import {
 	classify,
 	deleteLine,
+	displayOrder,
 	type Edit,
 	type Entry,
 	expandShortcuts,
@@ -215,7 +216,8 @@ export class WeeklyPlannerView extends ItemView {
 		comp.load();
 		day.comp = comp;
 		day.list.empty();
-		for (const entry of parseEntries(day.text)) this.renderEntry(day, entry, day.list.createDiv(), comp);
+		for (const entry of displayOrder(parseEntries(day.text), this.plugin.settings.doneLast))
+			this.renderEntry(day, entry, day.list.createDiv(), comp);
 	}
 
 	private renderEntry(day: Day, entry: Entry, row: HTMLElement, comp: Component): void {

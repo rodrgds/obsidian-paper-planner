@@ -7,6 +7,8 @@ export interface PlannerSettings {
 	recurringPath: string;
 	daysAhead: number;
 	imageLines: number;
+	/** Show finished tasks after the rest of the day. */
+	doneLast: boolean;
 }
 
 export const DEFAULT_SETTINGS: PlannerSettings = {
@@ -14,6 +16,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
 	recurringPath: "daily/Recurring.md",
 	daysAhead: 30,
 	imageLines: 3,
+	doneLast: true,
 };
 
 export class PlannerSettingTab extends PluginSettingTab {
@@ -40,6 +43,16 @@ export class PlannerSettingTab extends PluginSettingTab {
 						s.weekStart = v as WeekStart;
 						await this.plugin.saveSettings();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Finished tasks last")
+			.setDesc("Show checked tasks at the bottom of each day. The note keeps its order.")
+			.addToggle((t) =>
+				t.setValue(s.doneLast).onChange(async (v) => {
+					s.doneLast = v;
+					await this.plugin.saveSettings();
+				}),
 			);
 
 		new Setting(containerEl)

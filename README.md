@@ -66,6 +66,7 @@ Once a day, and whenever the recurring note changes, the plugin adds each entry 
 - **Recurring note**: path of the recurring entries note.
 - **Days ahead**: how far ahead recurring entries are added (default 30).
 - **Image height**: maximum thumbnail height, in ruled lines (default 3).
+- **Finished tasks last**: show checked tasks at the bottom of each day (default on). Only the display changes; the note keeps its order.
 
 ## Performance
 
