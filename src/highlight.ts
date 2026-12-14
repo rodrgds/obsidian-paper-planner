@@ -17,8 +17,8 @@ import { nextDates, parseRule } from "./recurring";
 import { shortDate } from "./week";
 
 const RULE_LINE = /^(.*\S)\s+@\s+(\S.*)$/;
-const ok = Decoration.mark({ class: "wp-rule" });
-const bad = Decoration.mark({ class: "wp-rule is-invalid", attributes: { title: "Not a rule the planner knows" } });
+const ok = Decoration.mark({ class: "pp-rule" });
+const bad = Decoration.mark({ class: "pp-rule is-invalid", attributes: { title: "Not a rule the planner knows" } });
 
 class HintWidget extends WidgetType {
 	constructor(
@@ -31,7 +31,7 @@ class HintWidget extends WidgetType {
 		return other.text === this.text && other.invalid === this.invalid;
 	}
 	toDOM(): HTMLElement {
-		return createSpan({ cls: this.invalid ? "wp-rule-hint is-invalid" : "wp-rule-hint", text: this.text });
+		return createSpan({ cls: this.invalid ? "pp-rule-hint is-invalid" : "pp-rule-hint", text: this.text });
 	}
 	ignoreEvent(): boolean {
 		return true;

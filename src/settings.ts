@@ -1,5 +1,5 @@
 import { type App, PluginSettingTab, Setting } from "obsidian";
-import type WeeklyPlannerPlugin from "./main";
+import type PaperPlannerPlugin from "./main";
 import type { WeekStart } from "./week";
 
 export interface PlannerSettings {
@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
 export class PlannerSettingTab extends PluginSettingTab {
 	constructor(
 		app: App,
-		private plugin: WeeklyPlannerPlugin,
+		private plugin: PaperPlannerPlugin,
 	) {
 		super(app, plugin);
 	}

@@ -29,9 +29,9 @@ mock.module("obsidian", () => ({
 }));
 
 test("the view keeps the fields ItemView sets up", async () => {
-	const { WeeklyPlannerView } = await import("../src/view");
+	const { PaperPlannerView } = await import("../src/view");
 	const plugin = { settings: { weekStart: "monday" } };
 	// SAFETY: the view reads only plugin.settings in its constructor.
-	const view = new WeeklyPlannerView({} as never, plugin as never) as unknown as Record<string, unknown>;
+	const view = new PaperPlannerView({} as never, plugin as never) as unknown as Record<string, unknown>;
 	for (const name of inherited) expect(view[name], name).toBeDefined();
 });

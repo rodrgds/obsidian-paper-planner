@@ -1,13 +1,13 @@
 {
-  "name": "obsidian-weekly-planner",
-  "version": "0.1.0",
+  "name": "obsidian-paper-planner",
+  "version": "0.2.0",
   "private": true,
   "description": "A paper-style weekly planner view for Obsidian daily notes.",
   "scripts": {
     "build": "bun build src/main.ts --outfile main.js --format cjs --target browser --minify --external obsidian --external electron --external '@codemirror/*' --external '@lezer/*'",
     "check": "tsc --noEmit",
     "test": "bun test",
-    "install-vault": "sh -c 'd=\"${OBSIDIAN_VAULT:?set OBSIDIAN_VAULT to your vault folder}/.obsidian/plugins/weekly-planner\"; mkdir -p \"$d\" && cp main.js manifest.json styles.css \"$d/\" && echo \"installed to $d\"'"
+    "install-vault": "sh -c 'd=\"${OBSIDIAN_VAULT:?set OBSIDIAN_VAULT to your vault folder}/.obsidian/plugins/paper-planner\"; mkdir -p \"$d\" && cp main.js manifest.json styles.css \"$d/\" && echo \"installed to $d\"'"
   },
   "devDependencies": {
     "@types/bun": "latest",

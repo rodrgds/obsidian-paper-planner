@@ -24,12 +24,12 @@ import {
 	replaceLine,
 	toggleTask,
 } from "./lines";
-import type WeeklyPlannerPlugin from "./main";
+import type PaperPlannerPlugin from "./main";
 import { mergeEntries } from "./recurring";
 import { addDays, isoDate, shortDate, startOfDay, weekDays, weekRangeLabel, weekStartOf, weekdayName } from "./week";
 
-export const VIEW_TYPE = "weekly-planner";
-const ENTRY_MIME = "application/x-weekly-planner-entry";
+export const VIEW_TYPE = "paper-planner";
+const ENTRY_MIME = "application/x-paper-planner-entry";
 
 interface Day {
 	date: Date;
@@ -52,7 +52,7 @@ interface DragPayload {
 	raw: string;
 }
 
-export class WeeklyPlannerView extends ItemView {
+export class PaperPlannerView extends ItemView {
 	private start: Date;
 	private days: Day[] = [];
 	private weekTitleEl!: HTMLElement;
@@ -67,7 +67,7 @@ export class WeeklyPlannerView extends ItemView {
 
 	constructor(
 		leaf: WorkspaceLeaf,
-		private plugin: WeeklyPlannerPlugin,
+		private plugin: PaperPlannerPlugin,
 	) {
 		super(leaf);
 		this.start = weekStartOf(new Date(), plugin.settings.weekStart);
@@ -78,7 +78,7 @@ export class WeeklyPlannerView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "Weekly planner";
+		return "Paper Planner";
 	}
 
 	getIcon(): string {
@@ -88,28 +88,28 @@ export class WeeklyPlannerView extends ItemView {
 	async onOpen(): Promise<void> {
 		const root = this.contentEl;
 		root.empty();
-		root.addClass("weekly-planner");
+		root.addClass("paper-planner");
 		root.tabIndex = -1;
 
 		// Week controls sit in the view's own header row, in place of its
 		// title, so the grid gets the vertical space.
-		this.containerEl.addClass("wp-view");
+		this.containerEl.addClass("pp-view");
 		this.headerControls?.remove();
-		const header = (this.containerEl.querySelector<HTMLElement>(".view-header-title-container") ?? root).createDiv({ cls: "wp-header" });
+		const header = (this.containerEl.querySelector<HTMLElement>(".view-header-title-container") ?? root).createDiv({ cls: "pp-header" });
 		this.headerControls = header;
 		const prev = header.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Previous week" } });
 		setIcon(prev, "chevron-left");
-		this.weekTitleEl = header.createDiv({ cls: "wp-title" });
+		this.weekTitleEl = header.createDiv({ cls: "pp-title" });
 		const next = header.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Next week" } });
 		setIcon(next, "chevron-right");
-		const today = header.createEl("button", { cls: "wp-today", text: "Today" });
-		this.gridEl = root.createDiv({ cls: "wp-grid" });
+		const today = header.createEl("button", { cls: "pp-today", text: "Today" });
+		this.gridEl = root.createDiv({ cls: "pp-grid" });
 
 		// While an entry is open, a press elsewhere in the planner must not blur it:
 		// blurring saves and redraws the day, which would swallow the click. The
 		// click handlers save it first instead (finishActive), so one click is enough.
 		this.registerDomEvent(this.containerEl, "mousedown", (e) => {
-			if (this.active && !(e.target as HTMLElement).closest(".wp-editor")) e.preventDefault();
+			if (this.active && !(e.target as HTMLElement).closest(".pp-editor")) e.preventDefault();
 		});
 		this.registerDomEvent(prev, "click", () => this.shift(-7));
 		this.registerDomEvent(next, "click", () => this.shift(7));
@@ -145,7 +145,7 @@ export class WeeklyPlannerView extends ItemView {
 
 	/** Re-apply settings: image height and week start. */
 	applySettings(): void {
-		this.contentEl.style.setProperty("--wp-image-lines", String(this.plugin.settings.imageLines));
+		this.contentEl.style.setProperty("--pp-image-lines", String(this.plugin.settings.imageLines));
 		this.goTo(this.start);
 	}
 
@@ -207,7 +207,7 @@ export class WeeklyPlannerView extends ItemView {
 
 	/** In the one-column layout (phones, narrow panes), scroll today's card into view. */
 	private revealToday(): void {
-		const card = this.gridEl.querySelector<HTMLElement>(".wp-day.is-today");
+		const card = this.gridEl.querySelector<HTMLElement>(".pp-day.is-today");
 		if (!card || getComputedStyle(this.gridEl).gridTemplateColumns.split(" ").length > 1) return;
 		card.scrollIntoView({ block: "start" });
 	}
@@ -232,18 +232,18 @@ export class WeeklyPlannerView extends ItemView {
 		this.days = dates.map((date, i) => {
 			let parent = this.gridEl;
 			if (i >= 5) {
-				stack ??= this.gridEl.createDiv({ cls: "wp-stack" });
+				stack ??= this.gridEl.createDiv({ cls: "pp-stack" });
 				parent = stack;
 			}
 			const iso = isoDate(date);
-			const card = parent.createDiv({ cls: "wp-day" });
+			const card = parent.createDiv({ cls: "pp-day" });
 			if (iso === todayIso) card.addClass("is-today");
-			const head = card.createDiv({ cls: "wp-day-header" });
-			head.createSpan({ cls: "wp-day-name", text: weekdayName(date) });
-			head.createSpan({ cls: "wp-day-date", text: shortDate(date) });
-			const body = card.createDiv({ cls: "wp-body" });
-			const list = body.createDiv({ cls: "wp-list" });
-			const filler = body.createDiv({ cls: "wp-filler" });
+			const head = card.createDiv({ cls: "pp-day-header" });
+			head.createSpan({ cls: "pp-day-name", text: weekdayName(date) });
+			head.createSpan({ cls: "pp-day-date", text: shortDate(date) });
+			const body = card.createDiv({ cls: "pp-body" });
+			const list = body.createDiv({ cls: "pp-list" });
+			const filler = body.createDiv({ cls: "pp-filler" });
 			const day: Day = {
 				date,
 				iso,
@@ -303,7 +303,7 @@ export class WeeklyPlannerView extends ItemView {
 
 	private renderEntry(day: Day, entry: Entry, row: HTMLElement, comp: Component): void {
 		row.empty();
-		row.className = "wp-entry";
+		row.className = "pp-entry";
 		row.dataset.line = String(entry.line);
 		// Touch screens have no drag and drop; a long press opens the entry menu instead.
 		row.draggable = !Platform.isMobile;
@@ -320,18 +320,18 @@ export class WeeklyPlannerView extends ItemView {
 		const kind = classify(entry.raw);
 		row.onclick = (e) => {
 			const target = e.target as HTMLElement;
-			if (target.closest("a, input, img, .wp-editor")) return;
+			if (target.closest("a, input, img, .pp-editor")) return;
 			this.afterSave(day, entry, (found, at) => this.startEdit(day, found, at));
 		};
 
 		if (kind.kind === "image") {
-			row.addClass("wp-image");
+			row.addClass("pp-image");
 			let src = kind.target;
 			let file: TFile | null = null;
 			if (kind.embed) {
 				file = this.app.metadataCache.getFirstLinkpathDest(kind.target, day.path);
 				if (!file) {
-					row.createSpan({ cls: "wp-missing", text: entry.raw });
+					row.createSpan({ cls: "pp-missing", text: entry.raw });
 					return;
 				}
 				src = this.app.vault.getResourcePath(file);
@@ -345,7 +345,7 @@ export class WeeklyPlannerView extends ItemView {
 		}
 
 		if (kind.kind === "task") {
-			row.addClass("wp-task");
+			row.addClass("pp-task");
 			if (kind.checked) row.addClass("is-checked");
 			const box = row.createEl("input", { cls: "task-list-item-checkbox", type: "checkbox" });
 			box.checked = kind.checked;
@@ -357,9 +357,9 @@ export class WeeklyPlannerView extends ItemView {
 				});
 			};
 		} else if (kind.kind === "list") {
-			row.createSpan({ cls: "wp-bullet", text: "•" });
+			row.createSpan({ cls: "pp-bullet", text: "•" });
 		}
-		const textEl = row.createDiv({ cls: "wp-text" });
+		const textEl = row.createDiv({ cls: "pp-text" });
 		this.renderText(kind.text, textEl, day, comp);
 		textEl.onclick = (e) => {
 			const link = (e.target as HTMLElement).closest("a.internal-link");
@@ -377,8 +377,8 @@ export class WeeklyPlannerView extends ItemView {
 		day.queue = day.queue
 			.then(() => editDailyNote(this.app, day.date, (text) => edit(text).text))
 			.catch((e) => {
-				console.error("Weekly Planner: write failed", e);
-				new Notice("Weekly Planner: could not save the change.");
+				console.error("Paper Planner: write failed", e);
+				new Notice("Paper Planner: could not save the change.");
 			});
 		return local.line;
 	}
@@ -415,8 +415,8 @@ export class WeeklyPlannerView extends ItemView {
 		commit: (value: string, reason: "save" | "enter" | "cancel" | "backspace") => number,
 	): void {
 		day.editing = true;
-		row.className = "wp-entry is-editing";
-		const input = row.createEl("input", { cls: "wp-editor", type: "text", value: initial });
+		row.className = "pp-entry is-editing";
+		const input = row.createEl("input", { cls: "pp-editor", type: "text", value: initial });
 		let done = false;
 
 		const finish = (reason: "save" | "enter" | "cancel" | "backspace") => {
@@ -543,8 +543,8 @@ export class WeeklyPlannerView extends ItemView {
 		try {
 			await editDailyNote(this.app, date, (text) => mergeEntries(text, [entry.raw]));
 		} catch (e) {
-			console.error("Weekly Planner: move failed", e);
-			new Notice("Weekly Planner: could not move the entry.");
+			console.error("Paper Planner: move failed", e);
+			new Notice("Paper Planner: could not move the entry.");
 			return;
 		}
 		this.write(day, deleteLine(entry.line, entry.raw));
@@ -574,8 +574,8 @@ export class WeeklyPlannerView extends ItemView {
 				const link = this.app.fileManager.generateMarkdownLink(created, day.path);
 				this.write(day, insertLine(null, null, link.startsWith("!") ? link : `!${link}`));
 			} catch (e) {
-				console.error("Weekly Planner: image save failed", e);
-				new Notice("Weekly Planner: could not save the image.");
+				console.error("Paper Planner: image save failed", e);
+				new Notice("Paper Planner: could not save the image.");
 			}
 		}
 		if (!day.editing) this.renderDay(day);

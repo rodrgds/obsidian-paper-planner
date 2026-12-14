@@ -1,8 +1,8 @@
-# Weekly Planner
+# Paper Planner
 
-[![Release](https://img.shields.io/github/v/release/rodrgds/obsidian-weekly-planner)](https://github.com/rodrgds/obsidian-weekly-planner/releases/latest)
+[![Release](https://img.shields.io/github/v/release/rodrgds/obsidian-paper-planner)](https://github.com/rodrgds/obsidian-paper-planner/releases/latest)
 [![Obsidian](https://img.shields.io/badge/Obsidian-1.8%2B-7c3aed?logo=obsidian&logoColor=white)](https://obsidian.md)
-[![License: MIT](https://img.shields.io/github/license/rodrgds/obsidian-weekly-planner)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/rodrgds/obsidian-paper-planner)](LICENSE)
 
 A paper-style weekly planner for Obsidian, built on your daily notes.
 
@@ -36,18 +36,14 @@ Paste or drop an image onto a day and it is saved as an attachment and shown as 
   <img alt="Dropping a photo onto Wednesday" src="docs/image-drop-light.gif">
 </picture>
 
-### Fits narrow panes and phones
-
-<img alt="The planner in one column in a narrow pane" src="docs/narrow.png" width="300">
-
 ## Install
 
 Not in the community plugin list yet. Either:
 
-- Install [BRAT](https://github.com/TfTHacker/obsidian42-brat) and add `rodrgds/obsidian-weekly-planner`, or
-- Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/rodrgds/obsidian-weekly-planner/releases/latest) into `<vault>/.obsidian/plugins/weekly-planner/`, then enable **Weekly Planner** under Community plugins.
+- Install [BRAT](https://github.com/TfTHacker/obsidian42-brat) and add `rodrgds/obsidian-paper-planner`, or
+- Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/rodrgds/obsidian-paper-planner/releases/latest) into `<vault>/.obsidian/plugins/paper-planner/`, then enable **Paper Planner** under Community plugins.
 
-Open it from the calendar icon in the ribbon or the **Open weekly planner** command.
+Open it from the calendar icon in the ribbon or the **Paper Planner: Open planner** command.
 
 ## Recurring entries
 

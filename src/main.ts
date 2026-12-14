@@ -3,7 +3,7 @@ import { editDailyNote } from "./dailyNotes";
 import { recurringHighlight } from "./highlight";
 import { mergeEntries, parseRecurring, planFill } from "./recurring";
 import { DEFAULT_SETTINGS, type PlannerSettings, PlannerSettingTab } from "./settings";
-import { VIEW_TYPE, WeeklyPlannerView } from "./view";
+import { VIEW_TYPE, PaperPlannerView } from "./view";
 import { isoDate, parseIsoDate, startOfDay } from "./week";
 
 interface PluginData {
@@ -14,7 +14,7 @@ interface PluginData {
 	filled: Record<string, string>;
 }
 
-export default class WeeklyPlannerPlugin extends Plugin {
+export default class PaperPlannerPlugin extends Plugin {
 	settings: PlannerSettings = { ...DEFAULT_SETTINGS };
 	private lastRun = "";
 	private filled: Record<string, string> = {};
@@ -26,11 +26,11 @@ export default class WeeklyPlannerPlugin extends Plugin {
 		this.lastRun = data.lastRun ?? "";
 		this.filled = data.filled ?? {};
 
-		this.registerView(VIEW_TYPE, (leaf) => new WeeklyPlannerView(leaf, this));
-		this.addRibbonIcon("calendar-days", "Open weekly planner", () => void this.activateView());
+		this.registerView(VIEW_TYPE, (leaf) => new PaperPlannerView(leaf, this));
+		this.addRibbonIcon("calendar-days", "Open Paper Planner", () => void this.activateView());
 		this.addCommand({
 			id: "open",
-			name: "Open weekly planner",
+			name: "Open planner",
 			callback: () => void this.activateView(),
 		});
 		this.addSettingTab(new PlannerSettingTab(this.app, this));
@@ -60,7 +60,7 @@ export default class WeeklyPlannerPlugin extends Plugin {
 	async saveSettings(): Promise<void> {
 		await this.persist();
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-			if (leaf.view instanceof WeeklyPlannerView) leaf.view.applySettings();
+			if (leaf.view instanceof PaperPlannerView) leaf.view.applySettings();
 		}
 	}
 
@@ -86,8 +86,8 @@ export default class WeeklyPlannerPlugin extends Plugin {
 			this.lastRun = todayIso;
 			await this.persist();
 		} catch (e) {
-			console.error("Weekly Planner: recurring fill failed", e);
-			new Notice("Weekly Planner: could not add recurring entries. See the console for details.");
+			console.error("Paper Planner: recurring fill failed", e);
+			new Notice("Paper Planner: could not add recurring entries. See the console for details.");
 		} finally {
 			this.running = false;
 		}
