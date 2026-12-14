@@ -142,13 +142,13 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(this.containerEl, "mousedown", (e) => {
 			if (this.active && !(e.target as HTMLElement).closest(".pp-editor")) e.preventDefault();
 		});
-		this.registerDomEvent(prev, "click", () => this.slide(-1));
-		this.registerDomEvent(next, "click", () => this.slide(1));
-		this.registerDomEvent(today, "click", () => this.goTo(new Date()));
+		this.registerDomEvent(prev, "click", () => this.step(-1));
+		this.registerDomEvent(next, "click", () => this.step(1));
+		this.registerDomEvent(today, "click", () => this.showToday());
 		this.registerDomEvent(root, "keydown", (e) => {
 			if (e.target instanceof HTMLInputElement || (e.target as HTMLElement).closest(".pp-editor") || e.ctrlKey || e.metaKey || e.shiftKey) return;
-			if (e.key === "ArrowLeft") this.slide(-1);
-			else if (e.key === "ArrowRight") this.slide(1);
+			if (e.key === "ArrowLeft") this.step(-1);
+			else if (e.key === "ArrowRight") this.step(1);
 			else return;
 			e.preventDefault();
 		});
@@ -199,6 +199,28 @@ export class PaperPlannerView extends ItemView {
 		const current = this.panes[1].days;
 		void Promise.all(current.map((day) => this.reload(day))).then(() => this.revealToday());
 		for (const pane of [this.panes[0], this.panes[2]]) for (const day of pane.days) void this.reload(day);
+	}
+
+	/** Show the previous or next week at once: the arrows and keys skip the swipe animation. */
+	private step(dir: 1 | -1): void {
+		const width = this.trackEl.clientWidth;
+		if (!width) return this.goTo(addDays(this.start, 7 * dir));
+		// Already built on that side: land on it and recycle, as a finished swipe does.
+		this.trackEl.scrollLeft = (1 + dir) * width;
+		this.settle();
+	}
+
+	/** Back to this week, reusing it when it is already on screen or next to it. */
+	private showToday(): void {
+		const week = weekStartOf(startOfDay(new Date()), this.plugin.settings.weekStart);
+		const weeks = Math.round((week.getTime() - this.start.getTime()) / (7 * 86_400_000));
+		if (weeks === 0) {
+			this.center();
+			this.revealToday();
+		} else if (weeks === 1 || weeks === -1) {
+			this.step(weeks);
+			this.revealToday();
+		} else this.goTo(week);
 	}
 
 	/** Scroll to the previous or next week (or back to this one, 0), as a swipe would. */
