@@ -333,21 +333,30 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	background: var(--background-modifier-hover);
 }
 
+/* Narrow: the days in one column, each as tall as its entries (at least six
+   lines), scrolled together rather than each in its own box. */
 @container (max-width: 640px) {
+	.paper-planner .pp-grid,
+	.paper-planner .pp-stack {
+		display: flex;
+		flex-direction: column;
+	}
+
 	.paper-planner .pp-grid {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: none;
-		grid-auto-rows: auto;
-		align-content: start;
 		overflow-y: auto;
 	}
 
-	.paper-planner .pp-stack {
-		grid-template-rows: none;
+	.paper-planner .pp-grid > *,
+	.paper-planner .pp-stack > * {
+		flex: none;
 	}
 
 	.paper-planner .pp-day {
 		min-height: calc(var(--pp-line) * 6);
+	}
+
+	.paper-planner .pp-body {
+		overflow-y: visible;
 	}
 }
 
@@ -364,14 +373,18 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 
 /* Obsidian pads a view's bottom by the on-screen keyboard's height, which
    would squeeze the week into a sliver while typing. Notes get no such
-   padding; the planner's week keeps it as room to scroll instead, clear of
-   the floating navigation bar. */
+   padding; the planner's week gets room to scroll instead, clear of the
+   floating navigation bar. */
 .is-mobile .workspace-leaf-content .view-content.paper-planner {
 	padding-bottom: 0;
 }
 
-.is-mobile .paper-planner .pp-grid {
-	padding-bottom: calc(var(--size-4-4, 16px) + 64px + var(--safe-area-inset-bottom, 0px));
+/* Room below the last day to scroll it clear of the floating navigation bar.
+   A grid's bottom padding is not scrolled into view; the card's margin is. */
+@container (max-width: 640px) {
+	.is-mobile .paper-planner .pp-grid .pp-day:last-child {
+		margin-bottom: calc(64px + var(--safe-area-inset-bottom, 0px));
+	}
 }
 
 /* The recurring note: rules the planner understands, and their next dates. */
