@@ -16,6 +16,12 @@
 	display: none;
 }
 
+/* Themes such as Minimal show the header title only on hover; the week
+   controls in its place stay visible. */
+body .workspace-leaf-content.wp-view .view-header .view-header-title-container {
+	opacity: 1;
+}
+
 .wp-view .wp-header {
 	display: flex;
 	align-items: center;

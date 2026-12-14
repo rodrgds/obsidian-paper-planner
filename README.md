@@ -1,87 +1,67 @@
 # Weekly Planner
 
-A week view for Obsidian that looks like a paper weekly planner. Each day is a ruled card backed by your daily note, so everything you write in the planner is plain Markdown in your vault.
+[![Release](https://img.shields.io/github/v/release/rodrgds/obsidian-weekly-planner)](https://github.com/rodrgds/obsidian-weekly-planner/releases/latest)
+[![Obsidian](https://img.shields.io/badge/Obsidian-1.8%2B-7c3aed?logo=obsidian&logoColor=white)](https://obsidian.md)
+[![License: MIT](https://img.shields.io/github/license/rodrgds/obsidian-weekly-planner)](LICENSE)
 
-- Monday, Tuesday and Wednesday on the top row; Thursday, Friday, and Saturday and Sunday stacked in the third column.
-- Previous and next week arrows, a Today button, and today's card highlighted with your accent color.
-- One column on narrow screens and on mobile.
-- Styled only with Obsidian theme variables, so it follows your theme.
+A paper-style weekly planner for Obsidian, built on your daily notes.
 
-## Daily notes
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="The weekly planner showing a week of tasks and notes" src="docs/screenshot-light.png">
+</picture>
 
-The planner uses the settings of the core Daily notes plugin: its folder, date format and template. If the plugin is off, it uses the folder `daily` and the format `YYYY-MM-DD`.
+## Features
 
-Opening the planner never creates notes. A day's note is created the first time you write to that day. When a template is set, its text is used as the starting content, with `{{date}}`, `{{time}}` and `{{title}}` filled in. Templater commands are not run.
+- **Your daily notes, as a week.** Each line of a day's note is one entry, so everything stays plain Markdown.
+- **Write in place.** Click a line to edit it, Enter for the next one, `[] ` for a task.
+- **Tasks.** Check them off in the planner; finished ones move to the bottom.
+- **Images.** Paste or drop a picture onto a day to add a small thumbnail.
+- **Drag and drop** entries between days.
+- **Recurring entries**, added up to 30 days ahead.
+- **Follows your theme**, light or dark, and fits on mobile.
 
-Each non-empty line of the note body (after the frontmatter) is one entry:
+## Install
 
-| Line | Shown as |
-| --- | --- |
-| `Call the dentist` | Text, with links, tags and formatting |
-| `- Milk` | A bulleted item |
-| `- [ ] Gym` | A task with a checkbox |
-| `![[photo.png]]` or `![](https://...)` | An image thumbnail |
+Not in the community plugin list yet. Either:
 
-Frontmatter and every line you do not edit stay as they are.
+- Install [BRAT](https://github.com/TfTHacker/obsidian42-brat) and add `rodrgds/obsidian-weekly-planner`, or
+- Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/rodrgds/obsidian-weekly-planner/releases/latest) into `<vault>/.obsidian/plugins/weekly-planner/`, then enable **Weekly Planner** under Community plugins.
 
-## Writing
-
-- Click an entry to edit its Markdown in place. Enter saves and starts a new entry below. Escape cancels. Backspace on an empty entry deletes it and moves to the entry above. Clicking elsewhere saves.
-- Click the empty ruled space below a day's entries to add one at the end.
-- Type `[] ` at the start of an entry to make it a task.
-- Click a checkbox to check or uncheck the task in the note.
-- Paste or drop an image onto a day to save it as an attachment and add it as an entry. Click a thumbnail to open the image.
-- Drag an entry onto another day to move it there.
-- With the planner focused, use the left and right arrow keys (or Alt with them) to change week.
-
-The planner updates a day when its note changes on disk, except while you are editing that day.
+Open it from the calendar icon in the ribbon or the **Open weekly planner** command.
 
 ## Recurring entries
 
-Write recurring entries in a note, by default `daily/Recurring.md`. Each line is an entry, then ` @ `, then a rule:
+Put them in `daily/Recurring.md` (configurable), one per line, as an entry, then `@`, then a rule:
 
 ```
 - [ ] Gym @ mon, wed, fri
 - [ ] Water the plants @ weekly sat
 Pay rent @ monthly 1
-Stand-up notes @ weekdays
+Stand-up @ weekdays
 - [ ] Call grandma @ yearly 03-08
 ```
 
-| Rule | Days |
-| --- | --- |
-| `daily` | Every day |
-| `weekdays` | Monday to Friday |
-| `weekends` | Saturday and Sunday |
-| `mon`, `tue`, ... | A comma-separated list of weekdays |
-| `weekly <day>` | One weekday, for example `weekly fri` |
-| `monthly <1-31>` | That day of every month |
-| `yearly MM-DD` | That date every year |
+Rules: `daily`, `weekdays`, `weekends`, a list of days (`mon, thu`), `weekly <day>`, `monthly <1-31>`, `yearly MM-DD`.
 
-Once a day, and whenever the recurring note changes, the plugin adds each entry (without the rule, tasks unchecked) to every matching day from today up to the number of days ahead in settings, creating daily notes as needed. A day that already has the same entry, checked or not, is skipped. Each rule remembers the last day it filled, so an entry you delete from a day is not added back. Changing a rule's text makes it a new rule.
+Each entry is added once to its days. Delete or move one and it stays that way. Editing a rule's text counts as a new rule, which fills the days ahead again.
 
 ## Settings
 
-- **Week starts on**: Monday or Sunday.
-- **Recurring note**: path of the recurring entries note.
-- **Days ahead**: how far ahead recurring entries are added (default 30).
-- **Image height**: maximum thumbnail height, in ruled lines (default 3).
-- **Finished tasks last**: show checked tasks at the bottom of each day (default on). Only the display changes; the note keeps its order.
+Week start (Monday or Sunday), the recurring note, how many days ahead to fill, thumbnail height, and whether finished tasks go last.
 
-## Performance
-
-The planner reads only the seven notes of the visible week, does no polling, and listens to vault changes only while it is open. Outside the view, the plugin only checks the recurring note when it changes and fills recurring entries once a day.
+The planner uses the core Daily notes plugin's folder, date format and template, and only creates a note when you write to that day.
 
 ## Development
 
-```
+```sh
 bun install
-bun run check   # type check
-bun test        # unit tests
-bun run build   # main.js
+bun run check    # type check
+bun test         # unit tests
+bun run build    # main.js
 OBSIDIAN_VAULT=/path/to/vault bun run install-vault
 ```
 
 ## License
 
-MIT
+[MIT](LICENSE)
