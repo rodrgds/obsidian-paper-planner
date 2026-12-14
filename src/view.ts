@@ -146,6 +146,19 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(this.containerEl, "mousedown", (e) => {
 			if (this.active && !(e.target as HTMLElement).closest(".pp-editor")) e.preventDefault();
 		});
+		// A click on nothing in particular (a day's heading, the space between
+		// days) finishes the entry, as clicking outside a text box would. Seen
+		// on the way down, before a click on an entry replaces what was clicked.
+		this.registerDomEvent(
+			this.containerEl,
+			"click",
+			(e) => {
+				if (!this.active) return;
+				if ((e.target as HTMLElement).closest(".pp-editor, .pp-entry, .pp-filler, button, a, input, .clickable-icon")) return;
+				this.finishActive();
+			},
+			{ capture: true },
+		);
 		this.registerDomEvent(prev, "click", () => this.step(-1));
 		this.registerDomEvent(next, "click", () => this.step(1));
 		this.registerDomEvent(today, "click", () => this.showToday());
@@ -566,7 +579,7 @@ export class PaperPlannerView extends ItemView {
 		row.empty();
 		row.draggable = false;
 		this.openEditor(day, row, entry.raw, point, (value, reason) => {
-			if (reason === "cancel" || value === entry.raw) return entry.line;
+			if (value === entry.raw) return entry.line;
 			if (value.trim() === "") {
 				this.write(day, deleteLine(entry.line, entry.raw));
 				return -1;
@@ -592,7 +605,7 @@ export class PaperPlannerView extends ItemView {
 		row: HTMLElement,
 		initial: string,
 		point: Point | undefined,
-		commit: (value: string, reason: "save" | "enter" | "cancel" | "backspace") => number,
+		commit: (value: string, reason: "save" | "enter" | "backspace") => number,
 	): void {
 		day.editing = true;
 		row.className = "pp-entry is-editing";
@@ -602,7 +615,7 @@ export class PaperPlannerView extends ItemView {
 		let teardown = () => {};
 		let done = false;
 
-		const finish = (reason: "save" | "enter" | "cancel" | "backspace") => {
+		const finish = (reason: "save" | "enter" | "backspace") => {
 			if (done) return;
 			done = true;
 			this.active = null;
@@ -632,7 +645,8 @@ export class PaperPlannerView extends ItemView {
 		const host = row.createDiv({ cls: "pp-editor pp-markdown" });
 		const handlers = {
 			enter: () => finish("enter"),
-			escape: () => finish("cancel"),
+			// Escape leaves the entry, keeping what was typed, as in a note.
+			escape: () => finish("save"),
 			backspaceEmpty: () => finish("backspace"),
 			blur: () => finish("save"),
 			change: () => {},
@@ -684,7 +698,7 @@ export class PaperPlannerView extends ItemView {
 				finish("enter");
 			} else if (e.key === "Escape") {
 				e.preventDefault();
-				finish("cancel");
+				finish("save");
 			} else if (e.key === "Backspace" && input.value === "") {
 				e.preventDefault();
 				finish("backspace");
