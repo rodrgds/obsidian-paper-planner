@@ -54,6 +54,7 @@ export class WeeklyPlannerView extends ItemView {
 	private days: Day[] = [];
 	private weekTitleEl!: HTMLElement;
 	private gridEl!: HTMLElement;
+	private headerControls: HTMLElement | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -81,7 +82,12 @@ export class WeeklyPlannerView extends ItemView {
 		root.addClass("weekly-planner");
 		root.tabIndex = -1;
 
-		const header = root.createDiv({ cls: "wp-header" });
+		// Week controls sit in the view's own header row, in place of its
+		// title, so the grid gets the vertical space.
+		this.containerEl.addClass("wp-view");
+		this.headerControls?.remove();
+		const header = (this.containerEl.querySelector<HTMLElement>(".view-header-title-container") ?? root).createDiv({ cls: "wp-header" });
+		this.headerControls = header;
 		const prev = header.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Previous week" } });
 		setIcon(prev, "chevron-left");
 		this.weekTitleEl = header.createDiv({ cls: "wp-title" });
@@ -118,6 +124,8 @@ export class WeeklyPlannerView extends ItemView {
 	async onClose(): Promise<void> {
 		this.clearDays();
 		this.contentEl.empty();
+		this.headerControls?.remove();
+		this.headerControls = null;
 	}
 
 	/** Re-apply settings: image height and week start. */

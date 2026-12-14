@@ -12,21 +12,33 @@
 	outline: none;
 }
 
-.weekly-planner .wp-header {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-2, 8px);
+.wp-view .view-header-title {
+	display: none;
 }
 
-.weekly-planner .wp-title {
-	font-size: var(--h3-size, 1.25em);
-	font-weight: var(--font-semibold, 600);
-	color: var(--text-normal);
+.wp-view .wp-header {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1, 4px);
 	min-width: 0;
 }
 
-.weekly-planner .wp-today {
-	margin-left: auto;
+.wp-view .wp-title {
+	font-size: var(--font-ui-medium, 15px);
+	font-weight: var(--font-medium, 500);
+	color: var(--text-normal);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+
+.wp-view .wp-today {
+	margin-left: var(--size-4-2, 8px);
+	font-size: var(--font-ui-small, 13px);
+	padding: 0 var(--size-4-2, 8px);
+	height: auto;
+	box-shadow: none;
 }
 
 .weekly-planner .wp-grid {
