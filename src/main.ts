@@ -27,6 +27,9 @@ export default class PaperPlannerPlugin extends Plugin {
 		this.filled = data.filled ?? {};
 
 		this.registerView(VIEW_TYPE, (leaf) => new PaperPlannerView(leaf, this));
+		// Opening a .planner file shows the planner, so it can be pinned like a
+		// note: a shortcut in Notebook Navigator, a bookmark, a link.
+		this.registerExtensions(["planner"], VIEW_TYPE);
 		this.addRibbonIcon("calendar-days", "Open Paper Planner", () => void this.activateView());
 		this.addCommand({
 			id: "open",

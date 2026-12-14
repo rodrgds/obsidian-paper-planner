@@ -20,6 +20,7 @@ A paper-style weekly planner for Obsidian, built on your daily notes.
 - **Swipe between weeks.** Swipe sideways (or two-finger swipe on a trackpad) to the weeks before and after, as far as you like. **Today** brings you back.
 - **Recurring entries**, added up to 30 days ahead (see below).
 - **Follows your theme**, light or dark.
+- **Pin it anywhere.** Any file ending in `.planner` (say, an empty `Planner.planner`) opens the planner, so you can bookmark it, link to it, or add it as a shortcut in Notebook Navigator.
 
 ### Drag entries between days
 
