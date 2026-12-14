@@ -55,6 +55,14 @@ interface Pane {
 	days: Day[];
 }
 
+/** An entry picked up on a touch screen, following the finger. */
+interface Lifted {
+	to(x: number, y: number): void;
+	/** The day under the finger. */
+	over(): Day | null;
+	stop(): void;
+}
+
 interface DragPayload {
 	iso: string;
 	line: number;
@@ -79,8 +87,8 @@ export class PaperPlannerView extends ItemView {
 	/** The week a slide is gliding to (-1, 0 or 1), until it comes to rest. */
 	private heading: number | null = null;
 	private headerControls: HTMLElement | null = null;
-	/** When the entry menu last opened, so a long press that also fires contextmenu opens it once. */
-	private menuAt = 0;
+	/** A finger is on an entry: its long press is ours, not a context menu. */
+	private touching = false;
 	/** The entry being edited, if any; `finish` saves it. */
 	private active: { finish: () => void } | null = null;
 	/** Rendered Markdown per entry text, so redrawing a day is synchronous and does not flicker. */
@@ -493,13 +501,13 @@ export class PaperPlannerView extends ItemView {
 		row.empty();
 		row.className = "pp-entry";
 		row.dataset.line = String(entry.line);
-		// Touch screens have no drag and drop; a long press opens the entry menu instead.
+		// Touch screens have no drag and drop: holding an entry picks it up instead.
 		row.draggable = !Platform.isMobile;
 		row.addEventListener("contextmenu", (e) => {
 			e.preventDefault();
-			this.entryMenu(day, entry, row, e.clientX, e.clientY);
+			if (!this.touching) this.entryMenu(day, entry, row, e.clientX, e.clientY);
 		});
-		if (Platform.isMobile) longPress(row, (x, y) => this.entryMenu(day, entry, row, x, y));
+		if (Platform.isMobile) this.holdToMove(day, entry, row);
 		row.ondragstart = (e) => {
 			const payload: DragPayload = { iso: day.iso, line: entry.line, raw: entry.raw };
 			e.dataTransfer?.setData(ENTRY_MIME, JSON.stringify(payload));
@@ -742,10 +750,123 @@ export class PaperPlannerView extends ItemView {
 		});
 	}
 
-	/** Edit, move or delete an entry: right click, or a long press on touch screens. */
+	/**
+	 * Touch screens have no drag and drop. Holding an entry picks it up: drag
+	 * it to another day to move it there, or let go to open its menu.
+	 */
+	private holdToMove(day: Day, entry: Entry, row: HTMLElement): void {
+		let timer = 0;
+		let held = false;
+		let x0 = 0;
+		let y0 = 0;
+		let drag: Lifted | null = null;
+		const reset = () => {
+			window.clearTimeout(timer);
+			held = false;
+			this.touching = false;
+			row.removeClass("is-held", "is-lifted");
+			drag?.stop();
+			drag = null;
+		};
+		row.addEventListener(
+			"touchstart",
+			(e) => {
+				reset();
+				if (e.touches.length !== 1 || day.editing) return;
+				this.touching = true;
+				x0 = e.touches[0].clientX;
+				y0 = e.touches[0].clientY;
+				timer = window.setTimeout(() => {
+					held = true;
+					row.addClass("is-held");
+					navigator.vibrate?.(10);
+				}, 450);
+			},
+			{ passive: true },
+		);
+		row.addEventListener(
+			"touchmove",
+			(e) => {
+				const t = e.touches[0];
+				if (!held) {
+					if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) window.clearTimeout(timer);
+					return;
+				}
+				// Picked up: the finger moves the entry, not the page.
+				e.preventDefault();
+				if (!drag && Math.hypot(t.clientX - x0, t.clientY - y0) > 8) drag = this.lift(day, row, x0, y0);
+				drag?.to(t.clientX, t.clientY);
+			},
+			{ passive: false },
+		);
+		row.addEventListener("touchend", (e) => {
+			if (!held) return reset();
+			// A hold is not a tap: it must not also start editing.
+			e.preventDefault();
+			const moved = drag !== null;
+			const target = drag?.over() ?? null;
+			reset();
+			if (!moved) this.entryMenu(day, entry, row, x0, y0);
+			else if (target && target !== day) this.moveEntry({ iso: day.iso, line: entry.line, raw: entry.raw }, target);
+		});
+		row.addEventListener("touchcancel", reset);
+	}
+
+	/** A copy of `row` that follows the finger, scrolling the days when it nears an edge. */
+	private lift(day: Day, row: HTMLElement, x0: number, y0: number): Lifted {
+		const root = this.contentEl.getBoundingClientRect();
+		const box = row.getBoundingClientRect();
+		const ghost = row.cloneNode(true) as HTMLElement;
+		const boxes = row.querySelectorAll("input");
+		ghost.querySelectorAll("input").forEach((b, i) => (b.checked = boxes[i]?.checked ?? false));
+		ghost.addClass("pp-ghost");
+		ghost.style.width = `${box.width}px`;
+		ghost.style.left = `${box.left - root.left}px`;
+		ghost.style.top = `${box.top - root.top}px`;
+		this.contentEl.appendChild(ghost);
+		row.addClass("is-lifted");
+		const scroller = row.closest<HTMLElement>(".pp-grid");
+		let x = x0;
+		let y = y0;
+		let over: Day | null = null;
+		let frame = 0;
+		const tick = () => {
+			ghost.style.transform = `translate(${x - x0}px, ${y - y0}px)`;
+			if (scroller) {
+				// The phone's toolbar covers the bottom of the view.
+				const s = scroller.getBoundingClientRect();
+				const top = s.top + 48;
+				const bottom = Math.min(s.bottom, window.innerHeight) - 96;
+				if (y < top) scroller.scrollTop -= Math.min(16, (top - y) / 3);
+				else if (y > bottom) scroller.scrollTop += Math.min(16, (y - bottom) / 3);
+			}
+			const card = document.elementFromPoint(x, y)?.closest(".pp-day");
+			const next = this.days.find((d) => d.card === card) ?? null;
+			if (next !== over) {
+				over?.card.removeClass("is-drop-target");
+				if (next && next !== day) next.card.addClass("is-drop-target");
+				over = next;
+			}
+			frame = requestAnimationFrame(tick);
+		};
+		tick();
+		return {
+			to: (nx, ny) => {
+				x = nx;
+				y = ny;
+			},
+			over: () => over,
+			stop: () => {
+				cancelAnimationFrame(frame);
+				ghost.remove();
+				over?.card.removeClass("is-drop-target");
+			},
+		};
+	}
+
+	/** Edit, move or delete an entry: right click, or holding it on touch screens. */
 	private entryMenu(day: Day, entry: Entry, row: HTMLElement, x: number, y: number): void {
-		if (day.editing || Date.now() - this.menuAt < 800) return;
-		this.menuAt = Date.now();
+		if (day.editing) return;
 		const menu = new Menu();
 		menu.addItem((i) => i.setTitle("Edit").setIcon("pencil").onClick(() => this.startEdit(day, entry, row)));
 		menu.addSeparator();
@@ -827,42 +948,4 @@ export class PaperPlannerView extends ItemView {
 
 function imageFiles(data: DataTransfer | null): File[] {
 	return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
-}
-
-/** Call `open` with the touch point after a 500 ms press that does not move. */
-function longPress(el: HTMLElement, open: (x: number, y: number) => void): void {
-	let timer = 0;
-	let x = 0;
-	let y = 0;
-	let fired = false;
-	const cancel = () => window.clearTimeout(timer);
-	el.addEventListener(
-		"touchstart",
-		(e) => {
-			if (e.touches.length !== 1) return cancel();
-			x = e.touches[0].clientX;
-			y = e.touches[0].clientY;
-			fired = false;
-			cancel();
-			timer = window.setTimeout(() => {
-				fired = true;
-				open(x, y);
-			}, 500);
-		},
-		{ passive: true },
-	);
-	el.addEventListener(
-		"touchmove",
-		(e) => {
-			const t = e.touches[0];
-			if (Math.abs(t.clientX - x) > 10 || Math.abs(t.clientY - y) > 10) cancel();
-		},
-		{ passive: true },
-	);
-	el.addEventListener("touchend", (e) => {
-		cancel();
-		// The press opened the menu: do not also treat it as a tap that starts editing.
-		if (fired) e.preventDefault();
-	});
-	el.addEventListener("touchcancel", cancel);
 }

@@ -9,6 +9,7 @@
 	font-family: var(--font-text);
 	container-type: inline-size;
 	outline: none;
+	position: relative;
 }
 
 .pp-view .view-header-title {
@@ -360,7 +361,30 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	}
 }
 
-/* Touch screens: a long press opens the entry menu, so it must not select text. */
+/* Touch screens: holding an entry picks it up; a copy follows the finger. */
+.paper-planner .pp-entry.is-held {
+	background: var(--background-modifier-hover);
+}
+
+.paper-planner .pp-entry.is-lifted {
+	opacity: 0.35;
+}
+
+.paper-planner .pp-ghost {
+	position: absolute;
+	z-index: var(--layer-popover, 30);
+	pointer-events: none;
+	background: var(--background-primary);
+	border: 1px solid var(--interactive-accent);
+	border-radius: var(--radius-s, 4px);
+	box-shadow: var(--shadow-l);
+}
+
+.paper-planner .pp-day.is-drop-target {
+	background: var(--background-modifier-hover);
+}
+
+/* Holding an entry must not select its text. */
 .is-mobile .paper-planner .pp-entry {
 	-webkit-user-select: none;
 	user-select: none;
