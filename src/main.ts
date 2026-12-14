@@ -1,5 +1,6 @@
 import { debounce, Notice, Plugin, type TAbstractFile, TFile } from "obsidian";
 import { editDailyNote } from "./dailyNotes";
+import { recurringHighlight } from "./highlight";
 import { mergeEntries, parseRecurring, planFill } from "./recurring";
 import { DEFAULT_SETTINGS, type PlannerSettings, PlannerSettingTab } from "./settings";
 import { VIEW_TYPE, WeeklyPlannerView } from "./view";
@@ -33,6 +34,7 @@ export default class WeeklyPlannerPlugin extends Plugin {
 			callback: () => void this.activateView(),
 		});
 		this.addSettingTab(new PlannerSettingTab(this.app, this));
+		this.registerEditorExtension(recurringHighlight((path) => path === this.settings.recurringPath));
 
 		const recurringChanged = debounce(() => void this.fillRecurring(true), 1000, true);
 		const onChange = (file: TAbstractFile) => {

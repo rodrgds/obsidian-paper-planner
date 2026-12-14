@@ -16,6 +16,7 @@ A paper-style weekly planner for Obsidian, built on your daily notes.
 - **Your daily notes, as a week.** Each line of a day's note is one entry, so everything stays plain Markdown.
 - **Write in place.** Click a line to edit it, Enter for the next one, `[] ` for a task.
 - **Tasks.** Check them off in the planner; finished ones move to the bottom.
+- **Move things around.** Right-click an entry (long-press on a phone) to move it to another day or to next week, or delete it.
 - **Recurring entries**, added up to 30 days ahead (see below).
 - **Follows your theme**, light or dark.
 
@@ -54,13 +55,21 @@ Put them in `daily/Recurring.md` (configurable), one per line, as an entry, then
 
 ```
 - [ ] Gym @ mon, wed, fri
-- [ ] Water the plants @ weekly sat
-Pay rent @ monthly 1
 Stand-up @ weekdays
+- [ ] Clean the flat @ every 2 weeks sat
+- [ ] Team retro @ every other week thu from 2026-12-17
+Pay rent @ monthly 1
+- [ ] Water the plants @ every 3 days
 - [ ] Call grandma @ yearly 03-08
 ```
 
-Rules: `daily`, `weekdays`, `weekends`, a list of days (`mon, thu`), `weekly <day>`, `monthly <1-31>`, `yearly MM-DD`.
+| Rule | Examples |
+| --- | --- |
+| Days | `daily`, `weekdays`, `weekends`, `mon, thu`, `weekly fri` |
+| Months and years | `monthly 15`, `yearly 03-08` |
+| Intervals | `every 2 weeks sat`, `every other week thu`, `biweekly mon, thu`, `every 3 days`, `every 2 months 15` |
+
+Add `from YYYY-MM-DD` to an interval to choose where it starts. Without it, weeks are counted from a fixed Monday, so the pattern never shifts. While you edit the recurring note, every rule the planner understands is highlighted with its next two dates, and anything after `@` that is not a rule is underlined in red.
 
 <img alt="The recurring note next to the planner, which shows the entries on their days" src="docs/recurring.png">
 

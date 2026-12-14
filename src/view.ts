@@ -3,7 +3,9 @@ import {
 	ItemView,
 	Keymap,
 	MarkdownRenderer,
+	Menu,
 	Notice,
+	Platform,
 	type TAbstractFile,
 	TFile,
 	type WorkspaceLeaf,
@@ -23,6 +25,7 @@ import {
 	toggleTask,
 } from "./lines";
 import type WeeklyPlannerPlugin from "./main";
+import { mergeEntries } from "./recurring";
 import { addDays, isoDate, shortDate, startOfDay, weekDays, weekRangeLabel, weekStartOf, weekdayName } from "./week";
 
 export const VIEW_TYPE = "weekly-planner";
@@ -55,6 +58,12 @@ export class WeeklyPlannerView extends ItemView {
 	private weekTitleEl!: HTMLElement;
 	private gridEl!: HTMLElement;
 	private headerControls: HTMLElement | null = null;
+	/** When the entry menu last opened, so a long press that also fires contextmenu opens it once. */
+	private menuAt = 0;
+	/** The entry being edited, if any; `finish` saves it. */
+	private active: { finish: () => void } | null = null;
+	/** Rendered Markdown per entry text, so redrawing a day is synchronous and does not flicker. */
+	private rendered = new Map<string, HTMLElement>();
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -96,6 +105,12 @@ export class WeeklyPlannerView extends ItemView {
 		const today = header.createEl("button", { cls: "wp-today", text: "Today" });
 		this.gridEl = root.createDiv({ cls: "wp-grid" });
 
+		// While an entry is open, a press elsewhere in the planner must not blur it:
+		// blurring saves and redraws the day, which would swallow the click. The
+		// click handlers save it first instead (finishActive), so one click is enough.
+		this.registerDomEvent(this.containerEl, "mousedown", (e) => {
+			if (this.active && !(e.target as HTMLElement).closest(".wp-editor")) e.preventDefault();
+		});
 		this.registerDomEvent(prev, "click", () => this.shift(-7));
 		this.registerDomEvent(next, "click", () => this.shift(7));
 		this.registerDomEvent(today, "click", () => this.goTo(new Date()));
@@ -139,9 +154,62 @@ export class WeeklyPlannerView extends ItemView {
 	}
 
 	private goTo(date: Date): void {
+		this.finishActive();
 		this.start = weekStartOf(startOfDay(date), this.plugin.settings.weekStart);
-		void this.renderWeek();
+		void this.renderWeek().then(() => this.revealToday());
 		void this.plugin.fillRecurring(false);
+	}
+
+	/** Save the entry being edited, if any. */
+	private finishActive(): void {
+		this.active?.finish();
+	}
+
+	/**
+	 * Save the open entry, then run `action` on `entry` as it is now: saving
+	 * redraws its day and can shift line numbers, so the entry is found again
+	 * by its text, nearest its old line.
+	 */
+	private afterSave(day: Day, entry: Entry, action: (entry: Entry, row: HTMLElement) => void): void {
+		if (!this.active) {
+			const row = day.list.querySelector<HTMLElement>(`[data-line="${entry.line}"]`);
+			if (row) action(entry, row);
+			return;
+		}
+		this.finishActive();
+		let found: Entry | null = null;
+		for (const e of parseEntries(day.text)) {
+			if (e.raw === entry.raw && (!found || Math.abs(e.line - entry.line) < Math.abs(found.line - entry.line))) found = e;
+		}
+		const row = found && day.list.querySelector<HTMLElement>(`[data-line="${found.line}"]`);
+		if (found && row) action(found, row);
+	}
+
+	/**
+	 * Draw an entry's text. Plain text is set directly; Markdown is rendered
+	 * once per distinct text and reused, so redrawing a day is synchronous.
+	 */
+	private renderText(text: string, el: HTMLElement, day: Day, comp: Component): void {
+		if (!/[\\`*_~[\]<>#!$=|^&%]|:\/\/|www\./.test(text)) {
+			el.setText(text);
+			return;
+		}
+		const cached = this.rendered.get(text);
+		if (cached) {
+			el.append(...Array.from(cached.cloneNode(true).childNodes));
+			return;
+		}
+		void MarkdownRenderer.render(this.app, text, el, day.path, comp).then(() => {
+			if (this.rendered.size > 300) this.rendered.clear();
+			this.rendered.set(text, el.cloneNode(true) as HTMLElement);
+		});
+	}
+
+	/** In the one-column layout (phones, narrow panes), scroll today's card into view. */
+	private revealToday(): void {
+		const card = this.gridEl.querySelector<HTMLElement>(".wp-day.is-today");
+		if (!card || getComputedStyle(this.gridEl).gridTemplateColumns.split(" ").length > 1) return;
+		card.scrollIntoView({ block: "start" });
 	}
 
 	private clearDays(): void {
@@ -154,6 +222,8 @@ export class WeeklyPlannerView extends ItemView {
 
 	private async renderWeek(): Promise<void> {
 		this.clearDays();
+		// Link styles depend on which notes exist; start each week fresh.
+		this.rendered.clear();
 		this.gridEl.empty();
 		this.weekTitleEl.setText(weekRangeLabel(this.start));
 		const todayIso = isoDate(new Date());
@@ -187,7 +257,10 @@ export class WeeklyPlannerView extends ItemView {
 				timer: null,
 				queue: Promise.resolve(),
 			};
-			filler.addEventListener("click", () => this.startNew(day, null));
+			filler.addEventListener("click", () => {
+				this.finishActive();
+				this.startNew(day, null);
+			});
 			this.wireDrops(day, body);
 			return day;
 		});
@@ -232,7 +305,13 @@ export class WeeklyPlannerView extends ItemView {
 		row.empty();
 		row.className = "wp-entry";
 		row.dataset.line = String(entry.line);
-		row.draggable = true;
+		// Touch screens have no drag and drop; a long press opens the entry menu instead.
+		row.draggable = !Platform.isMobile;
+		row.addEventListener("contextmenu", (e) => {
+			e.preventDefault();
+			this.entryMenu(day, entry, row, e.clientX, e.clientY);
+		});
+		if (Platform.isMobile) longPress(row, (x, y) => this.entryMenu(day, entry, row, x, y));
 		row.ondragstart = (e) => {
 			const payload: DragPayload = { iso: day.iso, line: entry.line, raw: entry.raw };
 			e.dataTransfer?.setData(ENTRY_MIME, JSON.stringify(payload));
@@ -242,7 +321,7 @@ export class WeeklyPlannerView extends ItemView {
 		row.onclick = (e) => {
 			const target = e.target as HTMLElement;
 			if (target.closest("a, input, img, .wp-editor")) return;
-			this.startEdit(day, entry, row);
+			this.afterSave(day, entry, (found, at) => this.startEdit(day, found, at));
 		};
 
 		if (kind.kind === "image") {
@@ -272,14 +351,16 @@ export class WeeklyPlannerView extends ItemView {
 			box.checked = kind.checked;
 			box.onclick = (e) => {
 				e.stopPropagation();
-				this.write(day, toggleTask(entry.line, entry.raw));
-				this.renderDay(day);
+				this.afterSave(day, entry, (found) => {
+					this.write(day, toggleTask(found.line, found.raw));
+					this.renderDay(day);
+				});
 			};
 		} else if (kind.kind === "list") {
 			row.createSpan({ cls: "wp-bullet", text: "•" });
 		}
 		const textEl = row.createDiv({ cls: "wp-text" });
-		void MarkdownRenderer.render(this.app, kind.text, textEl, day.path, comp);
+		this.renderText(kind.text, textEl, day, comp);
 		textEl.onclick = (e) => {
 			const link = (e.target as HTMLElement).closest("a.internal-link");
 			if (!link) return;
@@ -341,6 +422,7 @@ export class WeeklyPlannerView extends ItemView {
 		const finish = (reason: "save" | "enter" | "cancel" | "backspace") => {
 			if (done) return;
 			done = true;
+			this.active = null;
 			const value = expandShortcuts(input.value.trimEnd());
 			const line = commit(value, reason);
 			day.editing = false;
@@ -383,6 +465,7 @@ export class WeeklyPlannerView extends ItemView {
 			e.stopPropagation();
 		});
 		input.addEventListener("blur", () => finish("save"));
+		this.active = { finish: () => finish("save") };
 		input.focus();
 		input.setSelectionRange(initial.length, initial.length);
 	}
@@ -417,11 +500,64 @@ export class WeeklyPlannerView extends ItemView {
 		});
 	}
 
+	/** Edit, move or delete an entry: right click, or a long press on touch screens. */
+	private entryMenu(day: Day, entry: Entry, row: HTMLElement, x: number, y: number): void {
+		if (day.editing || Date.now() - this.menuAt < 800) return;
+		this.menuAt = Date.now();
+		const menu = new Menu();
+		menu.addItem((i) => i.setTitle("Edit").setIcon("pencil").onClick(() => this.startEdit(day, entry, row)));
+		menu.addSeparator();
+		for (const target of this.days) {
+			if (target === day) continue;
+			menu.addItem((i) =>
+				i
+					.setTitle(`Move to ${weekdayName(target.date)}`)
+					.setIcon("arrow-right")
+					.onClick(() => this.moveEntry({ iso: day.iso, line: entry.line, raw: entry.raw }, target)),
+			);
+		}
+		menu.addItem((i) =>
+			i
+				.setTitle("Move to next week")
+				.setIcon("calendar-plus")
+				.onClick(() => void this.moveToNextWeek(day, entry)),
+		);
+		menu.addSeparator();
+		menu.addItem((i) =>
+			i
+				.setTitle("Delete")
+				.setIcon("trash-2")
+				.setWarning(true)
+				.onClick(() => {
+					this.write(day, deleteLine(entry.line, entry.raw));
+					this.renderDay(day);
+				}),
+		);
+		menu.showAtPosition({ x, y });
+	}
+
+	/** Move an entry to the same weekday next week, a day outside the view. */
+	private async moveToNextWeek(day: Day, entry: Entry): Promise<void> {
+		if (day.editing) return;
+		const date = addDays(day.date, 7);
+		try {
+			await editDailyNote(this.app, date, (text) => mergeEntries(text, [entry.raw]));
+		} catch (e) {
+			console.error("Weekly Planner: move failed", e);
+			new Notice("Weekly Planner: could not move the entry.");
+			return;
+		}
+		this.write(day, deleteLine(entry.line, entry.raw));
+		this.renderDay(day);
+		new Notice(`Moved to ${weekdayName(date)}, ${shortDate(date)}`);
+	}
+
 	private moveEntry(from: DragPayload, to: Day): void {
 		if (from.iso === to.iso) return;
 		const source = this.days.find((d) => d.iso === from.iso);
 		if (!source || source.editing || to.editing) return;
-		this.write(to, insertLine(null, null, from.raw));
+		// A day that already has the entry (say, from a recurring rule) keeps just one.
+		this.write(to, (text) => ({ text: mergeEntries(text, [from.raw]), line: -1 }));
 		this.write(source, deleteLine(from.line, from.raw));
 		this.renderDay(to);
 		this.renderDay(source);
@@ -448,4 +584,42 @@ export class WeeklyPlannerView extends ItemView {
 
 function imageFiles(data: DataTransfer | null): File[] {
 	return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
+}
+
+/** Call `open` with the touch point after a 500 ms press that does not move. */
+function longPress(el: HTMLElement, open: (x: number, y: number) => void): void {
+	let timer = 0;
+	let x = 0;
+	let y = 0;
+	let fired = false;
+	const cancel = () => window.clearTimeout(timer);
+	el.addEventListener(
+		"touchstart",
+		(e) => {
+			if (e.touches.length !== 1) return cancel();
+			x = e.touches[0].clientX;
+			y = e.touches[0].clientY;
+			fired = false;
+			cancel();
+			timer = window.setTimeout(() => {
+				fired = true;
+				open(x, y);
+			}, 500);
+		},
+		{ passive: true },
+	);
+	el.addEventListener(
+		"touchmove",
+		(e) => {
+			const t = e.touches[0];
+			if (Math.abs(t.clientX - x) > 10 || Math.abs(t.clientY - y) > 10) cancel();
+		},
+		{ passive: true },
+	);
+	el.addEventListener("touchend", (e) => {
+		cancel();
+		// The press opened the menu: do not also treat it as a tap that starts editing.
+		if (fired) e.preventDefault();
+	});
+	el.addEventListener("touchcancel", cancel);
 }

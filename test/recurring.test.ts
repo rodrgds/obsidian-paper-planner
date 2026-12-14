@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matches, mergeEntries, parseRecurring, parseRule, planFill } from "../src/recurring";
+import { matches, mergeEntries, nextDates, parseRecurring, parseRule, planFill } from "../src/recurring";
 
 const d = (s: string) => {
 	const [y, m, day] = s.split("-").map(Number);
@@ -65,5 +65,62 @@ describe("mergeEntries", () => {
 		expect(mergeEntries("---\na: 1\n---\n- [x] Gym\n", ["- [ ] Gym", "Read"])).toBe("---\na: 1\n---\n- [x] Gym\nRead\n");
 		const t = "Read\n";
 		expect(mergeEntries(t, ["Read"])).toBe(t);
+	});
+});
+
+describe("interval rules", () => {
+	const on = (rule: string, from: string, to: string) => {
+		const r = parseRule(rule);
+		if (!r) throw new Error(`no rule: ${rule}`);
+		const out: string[] = [];
+		for (let x = d(from); x <= d(to); x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1)) {
+			if (matches(r, x)) out.push(`${x.getMonth() + 1}-${x.getDate()}`);
+		}
+		return out;
+	};
+
+	test("every 2 weeks on given days, counted from the start date's week", () => {
+		expect(on("every 2 weeks mon, thu from 2026-12-14", "2026-12-01", "2027-01-10")).toEqual([
+			"12-14",
+			"12-17",
+			"12-28",
+			"12-31",
+		]);
+	});
+
+	test("every other week and biweekly mean every 2 weeks", () => {
+		const two = on("every 2 weeks fri from 2026-12-14", "2026-12-14", "2027-01-31");
+		expect(on("every other week fri from 2026-12-14", "2026-12-14", "2027-01-31")).toEqual(two);
+		expect(on("biweekly fri from 2026-12-14", "2026-12-14", "2027-01-31")).toEqual(two);
+	});
+
+	test("a week rule without days repeats the start date's weekday", () => {
+		expect(on("every 3 weeks from 2026-12-16", "2026-12-01", "2027-01-31")).toEqual(["12-16", "1-6", "1-27"]);
+	});
+
+	test("without a start date the weeks are counted from a fixed Monday, so the pattern is stable", () => {
+		const a = on("every 2 weeks mon", "2026-12-01", "2027-01-31");
+		expect(a.length).toBe(4);
+		expect(a).toEqual(on("every 2 weeks on mon", "2026-12-01", "2027-01-31"));
+	});
+
+	test("every N days and every N months", () => {
+		expect(on("every 3 days from 2026-12-30", "2026-12-28", "2027-01-08")).toEqual(["12-30", "1-2", "1-5", "1-8"]);
+		expect(on("every 2 months 15 from 2026-11-01", "2026-10-01", "2027-04-30")).toEqual(["11-15", "1-15", "3-15"]);
+		expect(on("every month 31", "2027-01-01", "2027-04-30")).toEqual(["1-31", "3-31"]);
+	});
+
+	test("rejects incomplete interval rules", () => {
+		for (const s of ["every 2 weeks", "every 0 days", "every 2 months", "every 2 days mon", "biweekly", "every 2 weeks mon from 2026-13-01"])
+			expect(parseRule(s)).toBeNull();
+	});
+
+	test("next dates for the rule hint", () => {
+		const r = parseRule("every 2 weeks mon from 2026-12-14");
+		if (!r) throw new Error("no rule");
+		expect(nextDates(r, d("2026-12-15"), 2).map((x) => x.getDate())).toEqual([28, 11]);
+		const never = parseRule("yearly 02-30");
+		if (!never) throw new Error("no rule");
+		expect(nextDates(never, d("2026-12-15"), 2)).toEqual([]);
 	});
 });

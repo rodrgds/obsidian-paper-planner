@@ -5,7 +5,9 @@ export type Rule =
 	| { type: "daily" }
 	| { type: "days"; days: number[] }
 	| { type: "monthly"; day: number }
-	| { type: "yearly"; month: number; day: number };
+	| { type: "yearly"; month: number; day: number }
+	/** Every n days, weeks (on `days`) or months (on `day`), counted from `from`. */
+	| { type: "every"; unit: "day" | "week" | "month"; n: number; days: number[]; day: number; from: number | null };
 
 export interface RecurringItem {
 	/** The full source line; identifies the rule in plugin data. */
@@ -21,11 +23,53 @@ function dayIndex(s: string): number | undefined {
 	return DAYS[s.trim().toLowerCase().slice(0, 3)];
 }
 
+/** Days since 1970-01-01 for a local calendar date, free of DST shifts. */
+function dayNumber(d: Date): number {
+	return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+}
+
+/** Interval rules without `from` count from this Monday, so their weeks stay put. */
+const EPOCH = dayNumber(new Date(2024, 0, 1));
+
+function parseDays(s: string): number[] | null {
+	if (s === "weekdays") return [1, 2, 3, 4, 5];
+	if (s === "weekends") return [0, 6];
+	const parts = s.split(",").map((p) => p.trim());
+	if (parts.length === 0 || parts.some((p) => !/^[a-z]+$/.test(p))) return null;
+	const days = parts.map((p) => (p.length >= 3 ? dayIndex(p) : undefined));
+	if (days.some((d) => d === undefined)) return null;
+	return [...new Set(days as number[])].sort();
+}
+
+function parseEvery(s: string): Rule | null {
+	let from: Date | null = null;
+	const f = /^(.*?)\s+from\s+(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+	if (f) {
+		from = new Date(Number(f[2]), Number(f[3]) - 1, Number(f[4]));
+		if (from.getMonth() !== Number(f[3]) - 1 || from.getDate() !== Number(f[4])) return null;
+		s = f[1];
+	}
+	const bi = /^biweekly\s+(.+)$/.exec(s);
+	const m = bi ? null : /^every\s+(?:(other|\d+)\s+)?(day|week|month)s?(?:\s+on)?(?:\s+(.+))?$/.exec(s);
+	if (!bi && !m) return null;
+	const n = bi ? 2 : m?.[1] === "other" ? 2 : m?.[1] ? Number(m[1]) : 1;
+	const unit = bi ? "week" : (m?.[2] as "day" | "week" | "month");
+	const rest = (bi ? bi[1] : m?.[3] ?? "").trim();
+	if (n < 1 || n > 366) return null;
+	const base = { type: "every" as const, unit, n, days: [] as number[], day: 0, from: from ? dayNumber(from) : null };
+	if (unit === "day") return rest ? null : base;
+	if (unit === "week") {
+		const days = rest ? parseDays(rest) : from ? [from.getDay()] : null;
+		return days ? { ...base, days } : null;
+	}
+	const day = rest ? Number(rest) : from ? from.getDate() : NaN;
+	return Number.isInteger(day) && day >= 1 && day <= 31 && (!rest || /^\d{1,2}$/.test(rest)) ? { ...base, day } : null;
+}
+
 export function parseRule(input: string): Rule | null {
 	const s = input.trim().toLowerCase();
+	if (s.startsWith("every ") || s.startsWith("biweekly")) return parseEvery(s);
 	if (s === "daily") return { type: "daily" };
-	if (s === "weekdays") return { type: "days", days: [1, 2, 3, 4, 5] };
-	if (s === "weekends") return { type: "days", days: [0, 6] };
 	let m = /^weekly\s+(\w+)$/.exec(s);
 	if (m) {
 		const d = dayIndex(m[1]);
@@ -42,11 +86,8 @@ export function parseRule(input: string): Rule | null {
 		const day = Number(m[2]);
 		return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? { type: "yearly", month, day } : null;
 	}
-	const parts = s.split(",").map((p) => p.trim());
-	if (parts.length === 0 || parts.some((p) => !/^[a-z]+$/.test(p))) return null;
-	const days = parts.map((p) => (p.length >= 3 ? dayIndex(p) : undefined));
-	if (days.some((d) => d === undefined)) return null;
-	return { type: "days", days: [...new Set(days as number[])].sort() };
+	const days = parseDays(s);
+	return days ? { type: "days", days } : null;
 }
 
 export function parseRecurring(text: string): RecurringItem[] {
@@ -74,7 +115,38 @@ export function matches(rule: Rule, d: Date): boolean {
 			return d.getDate() === rule.day;
 		case "yearly":
 			return d.getMonth() + 1 === rule.month && d.getDate() === rule.day;
+		case "every":
+			return matchesEvery(rule, d);
 	}
+}
+
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+function matchesEvery(rule: Extract<Rule, { type: "every" }>, d: Date): boolean {
+	const day = dayNumber(d);
+	if (rule.from !== null && day < rule.from) return false;
+	const anchor = rule.from ?? EPOCH;
+	if (rule.unit === "day") return mod(day - anchor, rule.n) === 0;
+	if (rule.unit === "week") {
+		if (!rule.days.includes(d.getDay())) return false;
+		// Weeks start on Monday: day numbers count from a Thursday.
+		const monday = (x: number) => x - mod(x - 4, 7);
+		return mod((monday(day) - monday(anchor)) / 7, rule.n) === 0;
+	}
+	if (d.getDate() !== rule.day) return false;
+	const a = new Date(anchor * 86_400_000);
+	const months = d.getFullYear() * 12 + d.getMonth() - (a.getUTCFullYear() * 12 + a.getUTCMonth());
+	return mod(months, rule.n) === 0;
+}
+
+/** The rule's next `count` dates from `from` on, looking at most about three years ahead. */
+export function nextDates(rule: Rule, from: Date, count: number): Date[] {
+	const out: Date[] = [];
+	for (let i = 0; i < 1200 && out.length < count; i++) {
+		const d = addDays(from, i);
+		if (matches(rule, d)) out.push(d);
+	}
+	return out;
 }
 
 /** Comparison key for an entry line: ignores checkbox state and surrounding space. */

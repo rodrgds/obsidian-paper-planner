@@ -230,3 +230,42 @@ body .workspace-leaf-content.wp-view .view-header .view-header-title-container {
 .weekly-planner:has(.wp-grid) {
 	overflow-y: auto;
 }
+
+/* Touch screens: a long press opens the entry menu, so it must not select text. */
+.is-mobile .weekly-planner .wp-entry {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.is-mobile .weekly-planner .wp-entry .task-list-item-checkbox {
+	width: 20px;
+	height: 20px;
+}
+
+/* The recurring note: rules the planner understands, and their next dates. */
+.wp-rule {
+	color: var(--text-accent);
+	background-color: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.1);
+	border-radius: var(--radius-s, 4px);
+	padding: 0 2px;
+}
+
+.wp-rule.is-invalid {
+	color: inherit;
+	background: none;
+	text-decoration: underline wavy var(--text-error);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+
+.wp-rule-hint {
+	margin-left: 0.75em;
+	font-size: var(--font-ui-smaller, 12px);
+	font-family: var(--font-interface);
+	color: var(--text-faint);
+}
+
+.wp-rule-hint.is-invalid {
+	color: var(--text-error);
+}
