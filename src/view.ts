@@ -51,7 +51,7 @@ interface DragPayload {
 export class WeeklyPlannerView extends ItemView {
 	private start: Date;
 	private days: Day[] = [];
-	private titleEl!: HTMLElement;
+	private weekTitleEl!: HTMLElement;
 	private gridEl!: HTMLElement;
 
 	constructor(
@@ -83,7 +83,7 @@ export class WeeklyPlannerView extends ItemView {
 		const header = root.createDiv({ cls: "wp-header" });
 		const prev = header.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Previous week" } });
 		setIcon(prev, "chevron-left");
-		this.titleEl = header.createDiv({ cls: "wp-title" });
+		this.weekTitleEl = header.createDiv({ cls: "wp-title" });
 		const next = header.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Next week" } });
 		setIcon(next, "chevron-right");
 		const today = header.createEl("button", { cls: "wp-today", text: "Today" });
@@ -146,7 +146,7 @@ export class WeeklyPlannerView extends ItemView {
 	private async renderWeek(): Promise<void> {
 		this.clearDays();
 		this.gridEl.empty();
-		this.titleEl.setText(weekRangeLabel(this.start));
+		this.weekTitleEl.setText(weekRangeLabel(this.start));
 		const todayIso = isoDate(new Date());
 		const dates = weekDays(this.start);
 		let stack: HTMLElement | null = null;
