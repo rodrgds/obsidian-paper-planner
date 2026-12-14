@@ -13,6 +13,7 @@ import {
 } from "obsidian";
 import { dailyPath, editDailyNote } from "./dailyNotes";
 import { entryEditor, type Point, prepareEntryEditor } from "./editor";
+import { type Coast, startsNewSwipe } from "./swipe";
 import {
 	classify,
 	deleteLine,
@@ -71,9 +72,12 @@ export class PaperPlannerView extends ItemView {
 	private settleTimer: number | null = null;
 	/**
 	 * A trackpad swipe in progress: how far it has dragged the strip, and
-	 * whether it has already moved a week (its momentum is then ignored).
+	 * whether it has already moved a week (its momentum is then ignored, up to
+	 * the next swipe).
 	 */
-	private swipe = { active: false, done: false, dx: 0, timer: 0 };
+	private swipe = { active: false, done: false, dx: 0, timer: 0, coast: { dir: 0, at: 0, low: 0 } as Coast };
+	/** The week a slide is gliding to (-1, 0 or 1), until it comes to rest. */
+	private heading: number | null = null;
 	private headerControls: HTMLElement | null = null;
 	/** When the entry menu last opened, so a long press that also fires contextmenu opens it once. */
 	private menuAt = 0;
@@ -205,6 +209,7 @@ export class PaperPlannerView extends ItemView {
 	private step(dir: 1 | -1): void {
 		const width = this.trackEl.clientWidth;
 		if (!width) return this.goTo(addDays(this.start, 7 * dir));
+		this.land();
 		// Already built on that side: land on it and recycle, as a finished swipe does.
 		this.trackEl.scrollLeft = (1 + dir) * width;
 		this.settle();
@@ -228,6 +233,7 @@ export class PaperPlannerView extends ItemView {
 		const width = this.trackEl.clientWidth;
 		if (!width) return;
 		const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		this.heading = dir;
 		this.trackEl.scrollTo({ left: (1 + dir) * width, behavior: smooth ? "smooth" : "instant" });
 	}
 
@@ -247,8 +253,15 @@ export class PaperPlannerView extends ItemView {
 		// A pause in the events ends the swipe, momentum included.
 		window.clearTimeout(swipe.timer);
 		swipe.timer = window.setTimeout(() => this.endSwipe(), 150);
-		if (swipe.done) return;
+		if (swipe.done) {
+			// Its momentum, or the next swipe already.
+			if (!startsNewSwipe(swipe.coast, e.deltaX, performance.now())) return;
+			swipe.active = false;
+			swipe.done = false;
+		}
 		if (!swipe.active) {
+			// Start from a week at rest, not from part way through the last glide.
+			this.land();
 			swipe.active = true;
 			swipe.dx = 0;
 			this.trackEl.addClass("is-swiping");
@@ -257,6 +270,7 @@ export class PaperPlannerView extends ItemView {
 		this.trackEl.scrollLeft = width + swipe.dx;
 		if (Math.abs(swipe.dx) > Math.min(width / 5, 140)) {
 			swipe.done = true;
+			swipe.coast = { dir: Math.sign(swipe.dx), at: performance.now(), low: Math.abs(e.deltaX) };
 			this.slide(swipe.dx > 0 ? 1 : -1);
 		}
 	}
@@ -281,7 +295,9 @@ export class PaperPlannerView extends ItemView {
 		const x = this.trackEl.scrollLeft;
 		const index = width ? Math.round(x / width) : 1;
 		// Only at rest on a week: a finger held between two weeks is still swiping.
-		if (index === 1 || Math.abs(x - index * width) > 1) return;
+		if (Math.abs(x - index * width) > 1) return;
+		this.heading = null;
+		if (index === 1) return;
 		this.finishActive();
 		if (index === 2) {
 			this.dropPane(this.panes.shift() as Pane);
@@ -299,6 +315,16 @@ export class PaperPlannerView extends ItemView {
 		this.panesChanged();
 		const fresh = this.panes[index === 2 ? 2 : 0];
 		for (const day of fresh.days) void this.reload(day);
+	}
+
+	/** End a glide at once on the week it was heading for, making that week the current one. */
+	private land(): void {
+		const width = this.trackEl.clientWidth;
+		if (!width) return;
+		const x = this.trackEl.scrollLeft;
+		if (this.heading === null && Math.abs(x - width) <= 1) return;
+		this.trackEl.scrollLeft = (1 + (this.heading ?? Math.round(x / width) - 1)) * width;
+		this.settle();
 	}
 
 	private panesChanged(): void {
