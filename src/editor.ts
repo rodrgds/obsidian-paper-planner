@@ -7,7 +7,7 @@
 // for years. If that ever stops working, `entryEditor` returns null and the
 // planner falls back to a plain text box.
 
-import { Prec, type Extension } from "@codemirror/state";
+import { Prec, type Extension, type Transaction } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { type App, type Component, type Editor, Platform, type TFile } from "obsidian";
 
@@ -58,6 +58,17 @@ type EmbeddedClass = new (app: App, container: HTMLElement, owner: Owner) => Emb
 
 let entryClass: EmbeddedClass | null | undefined;
 
+/** A line break typed (not pasted): text that ends in the only line break it brings. */
+function typedLineBreak(tr: Transaction): boolean {
+	if (!tr.isUserEvent("input") || tr.isUserEvent("input.paste")) return false;
+	let found = false;
+	tr.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
+		const text = inserted.toString();
+		if (text.endsWith("\n") && text.indexOf("\n") === text.length - 1) found = true;
+	});
+	return found;
+}
+
 function editorClass(app: App): EmbeddedClass | null {
 	if (entryClass !== undefined) return entryClass;
 	try {
@@ -99,7 +110,20 @@ function editorClass(app: App): EmbeddedClass | null {
 						blur: () => on().blur(),
 					}),
 					EditorView.updateListener.of((update) => {
-						if (update.docChanged) on().change();
+						if (!update.docChanged) return;
+						// Phone keyboards often send Enter as a typed line break, not as
+						// a key, right after a word. That is Enter all the same.
+						if (update.transactions.some(typedLineBreak)) {
+							const view = update.view;
+							queueMicrotask(() => {
+								const text = view.state.doc.toString();
+								const at = text.lastIndexOf("\n");
+								if (at >= 0) view.dispatch({ changes: { from: at, to: at + 1 } });
+								on().enter();
+							});
+							return;
+						}
+						on().change();
 					}),
 				];
 			}
