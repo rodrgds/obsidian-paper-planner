@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matches, mergeEntries, nextDates, parseRecurring, parseRule, planFill } from "../src/recurring";
+import { matches, mergeEntries, nextDates, parseRecurring, parseRule, planFill, removeEntries } from "../src/recurring";
 
 const d = (s: string) => {
 	const [y, m, day] = s.split("-").map(Number);
@@ -57,6 +57,44 @@ describe("planFill", () => {
 		const plan = planFill([gym], { [gym.key]: "2026-01-01", "old @ daily": "2026-12-30" }, d("2026-12-18"), 0);
 		expect([...plan.byDate.entries()]).toEqual([["2026-12-18", ["- [ ] Gym"]]]);
 		expect(plan.filled).toEqual({ [gym.key]: "2026-12-18" });
+	});
+	test("an edited rule takes its copies back from today on, and the new one fills in", () => {
+		const old = "- [ ] Cut nails @ sat";
+		const renamed = parseRecurring("- [ ] Nails @ sat")[0];
+		const plan = planFill([renamed], { [old]: "2026-12-27" }, d("2026-12-14"), 14);
+		expect([...plan.remove.entries()]).toEqual([
+			["2026-12-19", ["- [ ] Cut nails"]],
+			["2026-12-26", ["- [ ] Cut nails"]],
+		]);
+		expect([...plan.byDate.entries()]).toEqual([
+			["2026-12-19", ["- [ ] Nails"]],
+			["2026-12-26", ["- [ ] Nails"]],
+		]);
+		expect(plan.filled).toEqual({ [renamed.key]: "2026-12-28" });
+	});
+	test("a rescheduled rule leaves the days it still covers alone", () => {
+		const wider = parseRecurring("- [ ] Gym @ mon, wed")[0];
+		const plan = planFill([wider], { "- [ ] Gym @ mon": "2026-12-21" }, d("2026-12-14"), 7);
+		expect([...plan.remove.entries()]).toEqual([]);
+		expect([...plan.byDate.entries()]).toEqual([["2026-12-16", ["- [ ] Gym"]]]);
+	});
+	test("a deleted rule takes back only what it filled", () => {
+		const plan = planFill([], { "Stand-up @ weekdays": "2026-12-15" }, d("2026-12-14"), 30);
+		expect([...plan.remove.entries()]).toEqual([
+			["2026-12-14", ["Stand-up"]],
+			["2026-12-15", ["Stand-up"]],
+		]);
+	});
+});
+
+describe("removeEntries", () => {
+	test("removes one unchecked copy, keeping done ones and everything else", () => {
+		const t = "---\na: 1\n---\n- [x] Nails\nCall mum\n- [ ] Nails\n- [ ] Nails\n";
+		expect(removeEntries(t, ["- [ ] Nails"])).toBe("---\na: 1\n---\n- [x] Nails\nCall mum\n- [ ] Nails\n");
+	});
+	test("returns the same text when there is nothing to remove", () => {
+		const t = "- [x] Nails\n";
+		expect(removeEntries(t, ["- [ ] Nails"])).toBe(t);
 	});
 });
 

@@ -157,6 +157,8 @@ export function entryKey(raw: string): string {
 export interface FillPlan {
 	/** ISO date to entries to add on that day, in rule order. */
 	byDate: Map<string, string[]>;
+	/** ISO date to entries to take back on that day: copies from rules since edited or deleted. */
+	remove: Map<string, string[]>;
 	/** Updated last-filled ISO date per rule key (only current rules are kept). */
 	filled: Record<string, string>;
 }
@@ -164,6 +166,10 @@ export interface FillPlan {
 /**
  * Decide which entries to add: each rule fills matching days from today through
  * today + daysAhead, but only days after the last date it already filled.
+ *
+ * A rule is known by its whole line, so editing one makes a new rule. The old
+ * one's copies from today on, through what it filled, are taken back, so an
+ * edit replaces them instead of adding to them. Past days keep theirs.
  */
 export function planFill(
 	items: RecurringItem[],
@@ -188,7 +194,40 @@ export function planFill(
 		}
 		next[item.key] = last && last > endIso ? last : endIso;
 	}
-	return { byDate, filled: next };
+	const remove = new Map<string, string[]>();
+	for (const [key, last] of Object.entries(filled)) {
+		if (key in next) continue;
+		const old = parseRecurring(key)[0];
+		if (!old) continue;
+		for (let d = today; isoDate(d) <= last; d = addDays(d, 1)) {
+			if (!matches(old.rule, d)) continue;
+			const iso = isoDate(d);
+			// The same entry on the same day from the rule's new form: leave it where it is.
+			const adding = byDate.get(iso);
+			const kept = adding?.indexOf(old.entry) ?? -1;
+			if (adding && kept >= 0) {
+				adding.splice(kept, 1);
+				if (adding.length === 0) byDate.delete(iso);
+				continue;
+			}
+			remove.set(iso, [...(remove.get(iso) ?? []), old.entry]);
+		}
+	}
+	return { byDate, remove, filled: next };
+}
+
+/** Take out one copy of each entry, as it was added: unchecked. Returns the same text if nothing changed. */
+export function removeEntries(text: string, entries: string[]): string {
+	const lines = text.split("\n");
+	const start = bodyStart(lines);
+	let changed = false;
+	for (const entry of entries) {
+		const at = lines.findIndex((line, i) => i >= start && line.trim() === entry.trim());
+		if (at < 0) continue;
+		lines.splice(at, 1);
+		changed = true;
+	}
+	return changed ? lines.join("\n") : text;
 }
 
 /** Append entries the note does not already contain. Returns the same text if nothing changed. */

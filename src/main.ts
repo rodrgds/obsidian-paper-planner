@@ -1,7 +1,7 @@
 import { debounce, Notice, Plugin, type TAbstractFile, TFile } from "obsidian";
-import { editDailyNote } from "./dailyNotes";
+import { dailyPath, editDailyNote } from "./dailyNotes";
 import { recurringHighlight } from "./highlight";
-import { mergeEntries, parseRecurring, planFill } from "./recurring";
+import { mergeEntries, parseRecurring, planFill, removeEntries } from "./recurring";
 import { DEFAULT_SETTINGS, type PlannerSettings, PlannerSettingTab } from "./settings";
 import { VIEW_TYPE, PaperPlannerView } from "./view";
 import { isoDate, parseIsoDate, startOfDay } from "./week";
@@ -19,12 +19,11 @@ export default class PaperPlannerPlugin extends Plugin {
 	private lastRun = "";
 	private filled: Record<string, string> = {};
 	private running = false;
+	/** When the recurring note was last typed in on this device. */
+	private editedAt = 0;
 
 	async onload(): Promise<void> {
-		const data = ((await this.loadData()) ?? {}) as Partial<PluginData>;
-		this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
-		this.lastRun = data.lastRun ?? "";
-		this.filled = data.filled ?? {};
+		await this.readData();
 
 		this.registerView(VIEW_TYPE, (leaf) => new PaperPlannerView(leaf, this));
 		// Opening a .planner file shows the planner, so it can be pinned like a
@@ -39,14 +38,27 @@ export default class PaperPlannerPlugin extends Plugin {
 		this.addSettingTab(new PlannerSettingTab(this.app, this));
 		this.registerEditorExtension(recurringHighlight((path) => path === this.settings.recurringPath));
 
-		const recurringChanged = debounce(() => void this.fillRecurring(true), 1000, true);
-		const onChange = (file: TAbstractFile) => {
-			if (file.path === this.settings.recurringPath) recurringChanged();
-		};
+		// Fill again once typing in the recurring note has paused: Obsidian saves a
+		// note as it is typed, and a half-written rule is not worth filling the
+		// weeks with. Only on the device it is typed on: every synced device also
+		// sees the note change, and if each filled in, they would each add the
+		// entries before seeing the others' copies.
+		const recurringChanged = debounce(() => void this.fillRecurring(true), 4000, true);
+		const isRecurring = (path: string | undefined) => path === this.settings.recurringPath;
 		this.app.workspace.onLayoutReady(() => {
 			void this.fillRecurring(false);
-			this.registerEvent(this.app.vault.on("modify", onChange));
-			this.registerEvent(this.app.vault.on("create", onChange));
+			this.registerEvent(
+				this.app.workspace.on("editor-change", (_editor, info) => {
+					if (!isRecurring(info.file?.path)) return;
+					this.editedAt = Date.now();
+					recurringChanged();
+				}),
+			);
+			this.registerEvent(
+				this.app.vault.on("modify", (file: TAbstractFile) => {
+					if (isRecurring(file.path) && Date.now() - this.editedAt < 10_000) recurringChanged();
+				}),
+			);
 		});
 	}
 
@@ -67,6 +79,24 @@ export default class PaperPlannerPlugin extends Plugin {
 		}
 	}
 
+	private async readData(): Promise<void> {
+		const data = ((await this.loadData()) ?? {}) as Partial<PluginData>;
+		this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+		this.lastRun = data.lastRun ?? "";
+		this.filled = data.filled ?? {};
+	}
+
+	/** Another device (through sync) changed the settings, or what has been filled. */
+	async onExternalSettingsChange(): Promise<void> {
+		const before = JSON.stringify(this.settings);
+		await this.readData();
+		// Redrawing would close an entry being typed in: only for real changes.
+		if (JSON.stringify(this.settings) === before) return;
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+			if (leaf.view instanceof PaperPlannerView) leaf.view.applySettings();
+		}
+	}
+
 	private persist(): Promise<void> {
 		const data: PluginData = { settings: this.settings, lastRun: this.lastRun, filled: this.filled };
 		return this.saveData(data);
@@ -80,8 +110,15 @@ export default class PaperPlannerPlugin extends Plugin {
 		this.running = true;
 		try {
 			const file = this.app.vault.getFileByPath(this.settings.recurringPath);
-			const items = file instanceof TFile ? parseRecurring(await this.app.vault.cachedRead(file)) : [];
+			// No note (moved, or not synced yet): keep the rules as they are rather
+			// than take every recurring entry back.
+			if (!(file instanceof TFile)) return;
+			const items = parseRecurring(await this.app.vault.cachedRead(file));
 			const plan = planFill(items, this.filled, today, this.settings.daysAhead);
+			for (const [iso, entries] of plan.remove) {
+				const note = this.app.vault.getFileByPath(dailyPath(this.app, parseIsoDate(iso)));
+				if (note) await this.app.vault.process(note, (text) => removeEntries(text, entries));
+			}
 			for (const [iso, entries] of plan.byDate) {
 				await editDailyNote(this.app, parseIsoDate(iso), (text) => mergeEntries(text, entries));
 			}
