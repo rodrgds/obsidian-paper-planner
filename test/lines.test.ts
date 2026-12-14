@@ -1,0 +1,56 @@
+import { describe, expect, test } from "bun:test";
+import { classify, deleteLine, expandShortcuts, insertLine, parseEntries, replaceLine, toggleTask } from "../src/lines";
+
+const note = "---\ntags: [daily]\n---\n- [ ] Gym\n\nCall mom\n";
+
+describe("parseEntries", () => {
+	test("skips frontmatter and blank lines", () => {
+		expect(parseEntries(note)).toEqual([
+			{ line: 3, raw: "- [ ] Gym" },
+			{ line: 5, raw: "Call mom" },
+		]);
+	});
+	test("no frontmatter", () => {
+		expect(parseEntries("a\nb")).toEqual([{ line: 0, raw: "a" }, { line: 1, raw: "b" }]);
+	});
+});
+
+describe("classify", () => {
+	test("kinds", () => {
+		expect(classify("- [ ] Gym")).toEqual({ kind: "task", checked: false, text: "Gym" });
+		expect(classify("- [x] Gym")).toEqual({ kind: "task", checked: true, text: "Gym" });
+		expect(classify("- milk")).toEqual({ kind: "list", text: "milk" });
+		expect(classify("![[a b.png|200]]")).toEqual({ kind: "image", target: "a b.png", embed: true });
+		expect(classify("![x](https://e.com/a.png)")).toEqual({ kind: "image", target: "https://e.com/a.png", embed: false });
+		expect(classify("**bold** [[Link]]")).toEqual({ kind: "text", text: "**bold** [[Link]]" });
+	});
+	test("shortcut", () => {
+		expect(expandShortcuts("[] buy")).toBe("- [ ] buy");
+		expect(expandShortcuts("a [] b")).toBe("a [] b");
+	});
+});
+
+describe("edits", () => {
+	test("toggle task both ways, preserving the rest", () => {
+		const once = toggleTask(3, "- [ ] Gym")(note);
+		expect(once.text).toBe("---\ntags: [daily]\n---\n- [x] Gym\n\nCall mom\n");
+		expect(toggleTask(3, "- [x] Gym")(once.text).text).toBe(note);
+	});
+	test("replace finds a moved line by text", () => {
+		expect(replaceLine(1, "Call mom", "Call dad")(note).text).toBe("---\ntags: [daily]\n---\n- [ ] Gym\n\nCall dad\n");
+	});
+	test("insert after a line and at the end", () => {
+		const a = insertLine(3, "- [ ] Gym", "Stretch")(note);
+		expect(a).toEqual({ text: "---\ntags: [daily]\n---\n- [ ] Gym\nStretch\n\nCall mom\n", line: 4 });
+		const b = insertLine(null, null, "Read")(note);
+		expect(b).toEqual({ text: "---\ntags: [daily]\n---\n- [ ] Gym\n\nCall mom\nRead\n", line: 6 });
+	});
+	test("insert into empty and frontmatter-only notes", () => {
+		expect(insertLine(null, null, "x")("").text).toBe("x\n");
+		expect(insertLine(null, null, "x")("---\na: 1\n---\n").text).toBe("---\na: 1\n---\nx\n");
+	});
+	test("delete", () => {
+		expect(deleteLine(5, "Call mom")(note).text).toBe("---\ntags: [daily]\n---\n- [ ] Gym\n\n");
+		expect(deleteLine(5, "Nope")(note).text).toBe(note);
+	});
+});

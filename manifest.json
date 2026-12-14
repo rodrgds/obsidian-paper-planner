@@ -1,0 +1,9 @@
+{
+  "id": "weekly-planner",
+  "name": "Weekly Planner",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.0",
+  "description": "A paper-style weekly planner built on your daily notes, with recurring entries.",
+  "author": "Rodrigo Dias",
+  "isDesktopOnly": false
+}
