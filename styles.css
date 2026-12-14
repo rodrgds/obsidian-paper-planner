@@ -245,7 +245,17 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	color: var(--text-normal);
 }
 
-/* Obsidian's editor in an entry: on the ruled lines, without a note's margins. */
+/* Obsidian's editor in an entry: on the ruled lines, without a note's margins,
+   in the planner's text size (sidebars shrink a note's), and without the top
+   padding phones give a note for its floating header. */
+.paper-planner .pp-editor.pp-markdown .markdown-source-view.mod-cm6 {
+	font-size: inherit;
+}
+
+.paper-planner .pp-editor.pp-markdown .markdown-source-view.mod-cm6 .cm-scroller {
+	padding: 0 !important;
+}
+
 .paper-planner .pp-editor.pp-markdown {
 	height: auto;
 	background: var(--background-modifier-hover);
@@ -285,16 +295,20 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	width: calc(var(--pp-check) + var(--size-4-2, 8px));
 	padding: 0;
 	text-indent: 0;
+	vertical-align: top;
 }
 
 .paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet {
 	display: inline-block;
 	width: var(--pp-check);
+	height: var(--pp-line);
+	vertical-align: top;
 }
 
 .paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet::after {
+	top: 50%;
 	left: 50%;
-	transform: translateX(-50%);
+	transform: translate(-50%, -50%);
 }
 
 .paper-planner .pp-markdown .markdown-source-view.mod-cm6 .task-list-label {
@@ -346,6 +360,18 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 
 .is-mobile .paper-planner {
 	--pp-check: 20px;
+}
+
+/* Obsidian pads a view's bottom by the on-screen keyboard's height, which
+   would squeeze the week into a sliver while typing. Notes get no such
+   padding; the planner's week keeps it as room to scroll instead, clear of
+   the floating navigation bar. */
+.is-mobile .workspace-leaf-content .view-content.paper-planner {
+	padding-bottom: 0;
+}
+
+.is-mobile .paper-planner .pp-grid {
+	padding-bottom: calc(var(--size-4-4, 16px) + 64px + var(--safe-area-inset-bottom, 0px));
 }
 
 /* The recurring note: rules the planner understands, and their next dates. */
