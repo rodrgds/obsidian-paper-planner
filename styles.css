@@ -1,5 +1,6 @@
 .paper-planner {
 	--pp-line: calc(var(--font-text-size, 16px) * 1.75);
+	--pp-check: 14px;
 	--pp-gap: var(--size-4-3, 12px);
 	--pp-rule: var(--background-modifier-border);
 	display: flex;
@@ -179,19 +180,30 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	font-weight: var(--font-bold, 700);
 }
 
+/* Smaller inline text (tag pills, code) takes a full ruled line. A wrapped line
+   holding only a tag otherwise shrinks to the tag's height in a popout window,
+   which Obsidian opens in quirks mode, and every line below drifts. */
+.paper-planner :is(.pp-text, .pp-markdown .cm-line) :is(a.tag, code, .cm-hashtag, .cm-inline-code) {
+	line-height: var(--pp-line);
+	vertical-align: top;
+}
+
 .paper-planner .pp-text :is(ul, ol) {
 	padding-left: 1.2em;
 }
 
 .paper-planner .pp-bullet {
+	flex: none;
+	width: var(--pp-check);
+	text-align: center;
 	color: var(--text-muted);
 }
 
 .paper-planner .pp-task input.task-list-item-checkbox {
 	flex: none;
-	margin: calc((var(--pp-line) - 14px) / 2) 0 0;
-	width: 14px;
-	height: 14px;
+	margin: calc((var(--pp-line) - var(--pp-check)) / 2) 0 0;
+	width: var(--pp-check);
+	height: var(--pp-check);
 }
 
 .paper-planner .pp-task.is-checked .pp-text {
@@ -233,6 +245,75 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	color: var(--text-normal);
 }
 
+/* Obsidian's editor in an entry: on the ruled lines, without a note's margins. */
+.paper-planner .pp-editor.pp-markdown {
+	height: auto;
+	background: var(--background-modifier-hover);
+}
+
+.paper-planner .pp-markdown .cm-editor,
+.paper-planner .pp-markdown .cm-scroller {
+	background: transparent;
+	padding: 0;
+	overflow: visible;
+	font-family: var(--font-text);
+	line-height: var(--pp-line);
+}
+
+.paper-planner .pp-markdown .cm-content {
+	padding: 0;
+	min-height: var(--pp-line);
+}
+
+/* Obsidian pads list lines and hangs them from an inline indent; an entry's
+   text sits exactly where it does when not editing, so a click lands on the
+   same character. */
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-content > .cm-line {
+	padding-top: 0;
+	padding-bottom: 0;
+	line-height: var(--pp-line);
+}
+
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-content > .HyperMD-task-line {
+	padding-inline-start: calc(var(--pp-check) + var(--size-4-2, 8px)) !important;
+	text-indent: calc(-1 * (var(--pp-check) + var(--size-4-2, 8px))) !important;
+}
+
+/* A bullet takes the checkbox's column, its dot centred, as when not editing. */
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul {
+	display: inline-block;
+	width: calc(var(--pp-check) + var(--size-4-2, 8px));
+	padding: 0;
+	text-indent: 0;
+}
+
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet {
+	display: inline-block;
+	width: var(--pp-check);
+}
+
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet::after {
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .task-list-label {
+	margin: 0;
+}
+
+/* The space after "[ ]" stays in the text, about 0.25em wide. */
+.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .task-list-label .task-list-item-checkbox {
+	top: 0;
+	width: var(--pp-check);
+	height: var(--pp-check);
+	margin: calc((var(--pp-line) - var(--pp-check)) / 2) calc(var(--size-4-2, 8px) - 0.25em) 0 0;
+	vertical-align: top;
+}
+
+.paper-planner .pp-markdown .cm-gutters {
+	display: none;
+}
+
 .paper-planner .pp-editor:focus {
 	box-shadow: none;
 	background: var(--background-modifier-hover);
@@ -263,9 +344,8 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	-webkit-touch-callout: none;
 }
 
-.is-mobile .paper-planner .pp-entry .task-list-item-checkbox {
-	width: 20px;
-	height: 20px;
+.is-mobile .paper-planner {
+	--pp-check: 20px;
 }
 
 /* The recurring note: rules the planner understands, and their next dates. */

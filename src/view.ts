@@ -12,6 +12,7 @@ import {
 	setIcon,
 } from "obsidian";
 import { dailyPath, editDailyNote } from "./dailyNotes";
+import { entryEditor, type Point, prepareEntryEditor } from "./editor";
 import {
 	classify,
 	deleteLine,
@@ -145,7 +146,7 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(next, "click", () => this.slide(1));
 		this.registerDomEvent(today, "click", () => this.goTo(new Date()));
 		this.registerDomEvent(root, "keydown", (e) => {
-			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (e.target instanceof HTMLInputElement || (e.target as HTMLElement).closest(".pp-editor") || e.ctrlKey || e.metaKey || e.shiftKey) return;
 			if (e.key === "ArrowLeft") this.slide(-1);
 			else if (e.key === "ArrowRight") this.slide(1);
 			else return;
@@ -164,6 +165,9 @@ export class PaperPlannerView extends ItemView {
 
 		this.applySettings();
 		void this.plugin.fillRecurring(false);
+		// Get Obsidian's editor ready while idle, so the first click is as quick as the rest.
+		const warm = window.setTimeout(() => prepareEntryEditor(this.app), 300);
+		this.register(() => window.clearTimeout(warm));
 	}
 
 	async onClose(): Promise<void> {
@@ -444,7 +448,10 @@ export class PaperPlannerView extends ItemView {
 		row.onclick = (e) => {
 			const target = e.target as HTMLElement;
 			if (target.closest("a, input, img, .pp-editor")) return;
-			this.afterSave(day, entry, (found, at) => this.startEdit(day, found, at));
+			// Where in the entry the click was, so the cursor opens on that character.
+			const box = row.getBoundingClientRect();
+			const point = { x: e.clientX - box.left, y: e.clientY - box.top };
+			this.afterSave(day, entry, (found, at) => this.startEdit(day, found, at, point));
 		};
 
 		if (kind.kind === "image") {
@@ -506,10 +513,11 @@ export class PaperPlannerView extends ItemView {
 		return local.line;
 	}
 
-	private startEdit(day: Day, entry: Entry, row: HTMLElement): void {
+	/** Edit an entry in place, with the cursor at `point` (relative to the row) or at the end. */
+	private startEdit(day: Day, entry: Entry, row: HTMLElement, point?: Point): void {
 		row.empty();
 		row.draggable = false;
-		this.openEditor(day, row, entry.raw, (value, reason) => {
+		this.openEditor(day, row, entry.raw, point, (value, reason) => {
 			if (reason === "cancel" || value === entry.raw) return entry.line;
 			if (value.trim() === "") {
 				this.write(day, deleteLine(entry.line, entry.raw));
@@ -525,7 +533,7 @@ export class PaperPlannerView extends ItemView {
 		const anchor = after ? day.list.querySelector<HTMLElement>(`[data-line="${after.line}"]`) : null;
 		if (anchor) anchor.after(row);
 		else day.list.appendChild(row);
-		this.openEditor(day, row, "", (value) => {
+		this.openEditor(day, row, "", undefined, (value) => {
 			if (value.trim() === "") return -1;
 			return this.write(day, insertLine(after?.line ?? null, after?.raw ?? null, value));
 		});
@@ -535,25 +543,23 @@ export class PaperPlannerView extends ItemView {
 		day: Day,
 		row: HTMLElement,
 		initial: string,
+		point: Point | undefined,
 		commit: (value: string, reason: "save" | "enter" | "cancel" | "backspace") => number,
 	): void {
 		day.editing = true;
 		row.className = "pp-entry is-editing";
-		// A textarea so a long entry wraps onto the next ruled line as it is typed.
-		// An entry is still one line of the note: Enter saves, line breaks become spaces.
-		const input = row.createEl("textarea", { cls: "pp-editor", attr: { rows: "1", spellcheck: "true" } });
-		input.value = initial;
-		const fit = () => {
-			input.style.height = "";
-			input.style.height = `${input.scrollHeight}px`;
-		};
+		// An entry is one line of the note: Enter saves it, and line breaks
+		// (from a paste) become spaces.
+		let read: () => string = () => initial;
+		let teardown = () => {};
 		let done = false;
 
 		const finish = (reason: "save" | "enter" | "cancel" | "backspace") => {
 			if (done) return;
 			done = true;
 			this.active = null;
-			const value = expandShortcuts(input.value.trimEnd());
+			const value = expandShortcuts(read().replace(/\r?\n/g, " ").trimEnd());
+			teardown();
 			const line = commit(value, reason);
 			day.editing = false;
 			const prevRow = row.previousElementSibling as HTMLElement | null;
@@ -573,6 +579,47 @@ export class PaperPlannerView extends ItemView {
 			}
 		};
 
+		// Obsidian's own editor where it is available: link and tag suggestions,
+		// hotkeys, Live Preview. A plain textarea otherwise.
+		const host = row.createDiv({ cls: "pp-editor pp-markdown" });
+		const handlers = {
+			enter: () => finish("enter"),
+			escape: () => finish("cancel"),
+			backspaceEmpty: () => finish("backspace"),
+			blur: () => finish("save"),
+			change: () => {},
+		};
+		const markdown = entryEditor(this.app, this, host, this.app.vault.getFileByPath(day.path), initial, handlers);
+		if (markdown) {
+			const { editor } = markdown;
+			read = () => editor.getValue();
+			teardown = () => markdown.destroy();
+			// After the editor's update: it cannot be changed from inside one.
+			handlers.change = () =>
+				queueMicrotask(() => {
+					if (done) return;
+					const value = editor.getValue();
+					const expanded = expandShortcuts(value.replace(/\r?\n/g, " "));
+					if (expanded === value) return;
+					const fromEnd = value.length - editor.posToOffset(editor.getCursor());
+					editor.setValue(expanded);
+					editor.setCursor(editor.offsetToPos(Math.max(0, expanded.length - fromEnd)));
+				});
+			this.active = { finish: () => finish("save") };
+			const box = row.getBoundingClientRect();
+			markdown.focus(point && { x: box.left + point.x, y: box.top + point.y });
+			return;
+		}
+		host.remove();
+
+		// A textarea so a long entry wraps onto the next ruled line as it is typed.
+		const input = row.createEl("textarea", { cls: "pp-editor", attr: { rows: "1", spellcheck: "true" } });
+		input.value = initial;
+		read = () => input.value;
+		const fit = () => {
+			input.style.height = "";
+			input.style.height = `${input.scrollHeight}px`;
+		};
 		input.addEventListener("input", () => {
 			const expanded = expandShortcuts(input.value.replace(/\r?\n/g, " "));
 			if (expanded !== input.value) {
