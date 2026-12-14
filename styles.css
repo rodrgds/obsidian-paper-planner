@@ -3,10 +3,8 @@
 	--pp-gap: var(--size-4-3, 12px);
 	--pp-rule: var(--background-modifier-border);
 	display: flex;
-	flex-direction: column;
-	gap: var(--pp-gap);
 	height: 100%;
-	padding: var(--size-4-4, 16px);
+	padding: 0;
 	font-family: var(--font-text);
 	container-type: inline-size;
 	outline: none;
@@ -47,9 +45,30 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	box-shadow: none;
 }
 
-.paper-planner .pp-grid {
+/* Previous, current and next week side by side; a swipe snaps to one. */
+.paper-planner .pp-track {
 	flex: 1;
-	min-height: 0;
+	min-width: 0;
+	display: flex;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scroll-snap-type: x mandatory;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+}
+
+.paper-planner .pp-track::-webkit-scrollbar {
+	display: none;
+}
+
+.paper-planner .pp-grid {
+	position: relative;
+	flex: 0 0 100%;
+	box-sizing: border-box;
+	height: 100%;
+	padding: var(--size-4-4, 16px);
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -212,10 +231,11 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 
 @container (max-width: 640px) {
 	.paper-planner .pp-grid {
-		flex: none;
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: none;
 		grid-auto-rows: auto;
+		align-content: start;
+		overflow-y: auto;
 	}
 
 	.paper-planner .pp-stack {
@@ -225,10 +245,6 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	.paper-planner .pp-day {
 		min-height: calc(var(--pp-line) * 6);
 	}
-}
-
-.paper-planner:has(.pp-grid) {
-	overflow-y: auto;
 }
 
 /* Touch screens: a long press opens the entry menu, so it must not select text. */

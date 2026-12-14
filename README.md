@@ -17,6 +17,7 @@ A paper-style weekly planner for Obsidian, built on your daily notes.
 - **Write in place.** Click a line to edit it, Enter for the next one, `[] ` for a task.
 - **Tasks.** Check them off in the planner; finished ones move to the bottom.
 - **Move things around.** Right-click an entry (long-press on a phone) to move it to another day or to next week, or delete it.
+- **Swipe between weeks.** Swipe sideways (or two-finger swipe on a trackpad) to the weeks before and after, as far as you like. **Today** brings you back.
 - **Recurring entries**, added up to 30 days ahead (see below).
 - **Follows your theme**, light or dark.
 

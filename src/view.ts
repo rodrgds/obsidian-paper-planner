@@ -46,6 +46,13 @@ interface Day {
 	queue: Promise<unknown>;
 }
 
+/** One week of the strip: the previous, current and next weeks sit side by side. */
+interface Pane {
+	start: Date;
+	el: HTMLElement;
+	days: Day[];
+}
+
 interface DragPayload {
 	iso: string;
 	line: number;
@@ -54,9 +61,13 @@ interface DragPayload {
 
 export class PaperPlannerView extends ItemView {
 	private start: Date;
+	/** Previous, current and next week, left to right. */
+	private panes: Pane[] = [];
+	/** Every rendered day, in all three panes. */
 	private days: Day[] = [];
 	private weekTitleEl!: HTMLElement;
-	private gridEl!: HTMLElement;
+	private trackEl!: HTMLElement;
+	private settleTimer: number | null = null;
 	private headerControls: HTMLElement | null = null;
 	/** When the entry menu last opened, so a long press that also fires contextmenu opens it once. */
 	private menuAt = 0;
@@ -103,7 +114,20 @@ export class PaperPlannerView extends ItemView {
 		const next = header.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Next week" } });
 		setIcon(next, "chevron-right");
 		const today = header.createEl("button", { cls: "pp-today", text: "Today" });
-		this.gridEl = root.createDiv({ cls: "pp-grid" });
+		// The weeks scroll sideways and snap. Obsidian mobile opens its sidebars
+		// on a sideways swipe; data-ignore-swipe leaves the gesture to the strip.
+		this.trackEl = root.createDiv({ cls: "pp-track", attr: { "data-ignore-swipe": "true" } });
+		// Where scrollend is missing (WebKit), a pause in scroll events stands in for it.
+		if ("onscrollend" in window) this.registerDomEvent(this.trackEl, "scrollend", () => this.settle());
+		else
+			this.registerDomEvent(this.trackEl, "scroll", () => {
+				if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
+				this.settleTimer = window.setTimeout(() => this.settle(), 150);
+			});
+		// Keep the current week in view when the pane is resized or first shown.
+		const resize = new ResizeObserver(() => this.center());
+		resize.observe(this.trackEl);
+		this.register(() => resize.disconnect());
 
 		// While an entry is open, a press elsewhere in the planner must not blur it:
 		// blurring saves and redraws the day, which would swallow the click. The
@@ -111,13 +135,13 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(this.containerEl, "mousedown", (e) => {
 			if (this.active && !(e.target as HTMLElement).closest(".pp-editor")) e.preventDefault();
 		});
-		this.registerDomEvent(prev, "click", () => this.shift(-7));
-		this.registerDomEvent(next, "click", () => this.shift(7));
+		this.registerDomEvent(prev, "click", () => this.slide(-1));
+		this.registerDomEvent(next, "click", () => this.slide(1));
 		this.registerDomEvent(today, "click", () => this.goTo(new Date()));
 		this.registerDomEvent(root, "keydown", (e) => {
 			if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.shiftKey) return;
-			if (e.key === "ArrowLeft") this.shift(-7);
-			else if (e.key === "ArrowRight") this.shift(7);
+			if (e.key === "ArrowLeft") this.slide(-1);
+			else if (e.key === "ArrowRight") this.slide(1);
 			else return;
 			e.preventDefault();
 		});
@@ -137,7 +161,9 @@ export class PaperPlannerView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
-		this.clearDays();
+		if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
+		for (const pane of this.panes) this.dropPane(pane);
+		this.panes = [];
 		this.contentEl.empty();
 		this.headerControls?.remove();
 		this.headerControls = null;
@@ -149,15 +175,70 @@ export class PaperPlannerView extends ItemView {
 		this.goTo(this.start);
 	}
 
-	private shift(days: number): void {
-		this.goTo(addDays(this.start, days));
-	}
-
+	/** Render the week holding `date`, with its neighbours on either side. */
 	private goTo(date: Date): void {
 		this.finishActive();
 		this.start = weekStartOf(startOfDay(date), this.plugin.settings.weekStart);
-		void this.renderWeek().then(() => this.revealToday());
+		for (const pane of this.panes) this.dropPane(pane);
+		// Link styles depend on which notes exist; start each week fresh.
+		this.rendered.clear();
+		this.panes = [-7, 0, 7].map((offset) => this.buildPane(addDays(this.start, offset)));
+		this.trackEl.append(...this.panes.map((pane) => pane.el));
+		this.panesChanged();
+		const current = this.panes[1].days;
+		void Promise.all(current.map((day) => this.reload(day))).then(() => this.revealToday());
+		for (const pane of [this.panes[0], this.panes[2]]) for (const day of pane.days) void this.reload(day);
+	}
+
+	/** Scroll to the previous or next week, as a swipe would. */
+	private slide(dir: 1 | -1): void {
+		const width = this.trackEl.clientWidth;
+		if (!width) return;
+		const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		this.trackEl.scrollTo({ left: (1 + dir) * width, behavior: smooth ? "smooth" : "instant" });
+	}
+
+	/**
+	 * Once a scroll comes to rest on a neighbouring week, make it the current
+	 * one: drop the week on the far side and build the next one along, so the
+	 * strip never ends and only one week is rendered per step.
+	 */
+	private settle(): void {
+		this.settleTimer = null;
+		const width = this.trackEl.clientWidth;
+		const x = this.trackEl.scrollLeft;
+		const index = width ? Math.round(x / width) : 1;
+		// Only at rest on a week: a finger held between two weeks is still swiping.
+		if (index === 1 || Math.abs(x - index * width) > 1) return;
+		this.finishActive();
+		if (index === 2) {
+			this.dropPane(this.panes.shift() as Pane);
+			const pane = this.buildPane(addDays(this.panes[1].start, 7));
+			this.trackEl.append(pane.el);
+			this.panes.push(pane);
+		} else {
+			this.dropPane(this.panes.pop() as Pane);
+			const pane = this.buildPane(addDays(this.panes[0].start, -7));
+			this.trackEl.prepend(pane.el);
+			this.panes.unshift(pane);
+		}
+		this.start = this.panes[1].start;
+		this.rendered.clear();
+		this.panesChanged();
+		const fresh = this.panes[index === 2 ? 2 : 0];
+		for (const day of fresh.days) void this.reload(day);
+	}
+
+	private panesChanged(): void {
+		this.days = this.panes.flatMap((pane) => pane.days);
+		this.weekTitleEl.setText(weekRangeLabel(this.start));
+		this.center();
 		void this.plugin.fillRecurring(false);
+	}
+
+	/** Show the current week, the middle of the strip. */
+	private center(): void {
+		this.trackEl.scrollLeft = this.trackEl.clientWidth;
 	}
 
 	/** Save the entry being edited, if any. */
@@ -207,32 +288,29 @@ export class PaperPlannerView extends ItemView {
 
 	/** In the one-column layout (phones, narrow panes), scroll today's card into view. */
 	private revealToday(): void {
-		const card = this.gridEl.querySelector<HTMLElement>(".pp-day.is-today");
-		if (!card || getComputedStyle(this.gridEl).gridTemplateColumns.split(" ").length > 1) return;
-		card.scrollIntoView({ block: "start" });
+		const grid = this.panes[1]?.el;
+		const card = grid?.querySelector<HTMLElement>(".pp-day.is-today");
+		if (!grid || !card || getComputedStyle(grid).gridTemplateColumns.split(" ").length > 1) return;
+		grid.scrollTop = card.offsetTop - parseFloat(getComputedStyle(grid).paddingTop);
 	}
 
-	private clearDays(): void {
-		for (const day of this.days) {
+	private dropPane(pane: Pane): void {
+		for (const day of pane.days) {
 			day.comp?.unload();
 			if (day.timer !== null) window.clearTimeout(day.timer);
 		}
-		this.days = [];
+		pane.el.remove();
 	}
 
-	private async renderWeek(): Promise<void> {
-		this.clearDays();
-		// Link styles depend on which notes exist; start each week fresh.
-		this.rendered.clear();
-		this.gridEl.empty();
-		this.weekTitleEl.setText(weekRangeLabel(this.start));
+	/** Build a week's cards; their entries arrive with `reload`. */
+	private buildPane(start: Date): Pane {
+		const grid = createDiv({ cls: "pp-grid" });
 		const todayIso = isoDate(new Date());
-		const dates = weekDays(this.start);
 		let stack: HTMLElement | null = null;
-		this.days = dates.map((date, i) => {
-			let parent = this.gridEl;
+		const days = weekDays(start).map((date, i) => {
+			let parent: HTMLElement = grid;
 			if (i >= 5) {
-				stack ??= this.gridEl.createDiv({ cls: "pp-stack" });
+				stack ??= grid.createDiv({ cls: "pp-stack" });
 				parent = stack;
 			}
 			const iso = isoDate(date);
@@ -264,8 +342,7 @@ export class PaperPlannerView extends ItemView {
 			this.wireDrops(day, body);
 			return day;
 		});
-		const days = this.days;
-		await Promise.all(days.map((day) => this.reload(day)));
+		return { start, el: grid, days };
 	}
 
 	private scheduleReload(day: Day): void {
@@ -507,7 +584,8 @@ export class PaperPlannerView extends ItemView {
 		const menu = new Menu();
 		menu.addItem((i) => i.setTitle("Edit").setIcon("pencil").onClick(() => this.startEdit(day, entry, row)));
 		menu.addSeparator();
-		for (const target of this.days) {
+		const week = this.panes.find((pane) => pane.days.includes(day))?.days ?? [];
+		for (const target of week) {
 			if (target === day) continue;
 			menu.addItem((i) =>
 				i
