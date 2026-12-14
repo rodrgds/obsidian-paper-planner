@@ -1,0 +1,214 @@
+.weekly-planner {
+	--wp-line: calc(var(--font-text-size, 16px) * 1.75);
+	--wp-gap: var(--size-4-3, 12px);
+	--wp-rule: var(--background-modifier-border);
+	display: flex;
+	flex-direction: column;
+	gap: var(--wp-gap);
+	height: 100%;
+	padding: var(--size-4-4, 16px);
+	font-family: var(--font-text);
+	container-type: inline-size;
+	outline: none;
+}
+
+.weekly-planner .wp-header {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+}
+
+.weekly-planner .wp-title {
+	font-size: var(--h3-size, 1.25em);
+	font-weight: var(--font-semibold, 600);
+	color: var(--text-normal);
+	min-width: 0;
+}
+
+.weekly-planner .wp-today {
+	margin-left: auto;
+}
+
+.weekly-planner .wp-grid {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: repeat(2, minmax(0, 1fr));
+	gap: var(--wp-gap);
+}
+
+.weekly-planner .wp-stack {
+	display: grid;
+	grid-template-rows: repeat(2, minmax(0, 1fr));
+	gap: var(--wp-gap);
+	min-height: 0;
+}
+
+.weekly-planner .wp-day {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	overflow: hidden;
+}
+
+.weekly-planner .wp-day.is-drop-target {
+	border-color: var(--interactive-accent);
+}
+
+.weekly-planner .wp-day-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--size-4-2, 8px);
+	padding: var(--size-4-1, 4px) var(--size-4-3, 12px);
+	border-bottom: 2px solid var(--background-modifier-border);
+	font-weight: var(--font-semibold, 600);
+	color: var(--text-normal);
+}
+
+.weekly-planner .wp-day-date {
+	font-weight: var(--font-normal, 400);
+	font-size: var(--font-ui-small, 13px);
+	color: var(--text-muted);
+}
+
+.weekly-planner .wp-day.is-today .wp-day-header {
+	color: var(--interactive-accent);
+	border-bottom-color: var(--interactive-accent);
+}
+
+.weekly-planner .wp-day.is-today .wp-day-date {
+	color: var(--interactive-accent);
+}
+
+/* Ruled paper: one rule at the bottom of every line. */
+.weekly-planner .wp-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+	padding: 0 var(--size-4-3, 12px);
+	line-height: var(--wp-line);
+	color: var(--text-normal);
+	background-image: repeating-linear-gradient(
+		to bottom,
+		transparent 0,
+		transparent calc(var(--wp-line) - 1px),
+		var(--wp-rule) calc(var(--wp-line) - 1px),
+		var(--wp-rule) var(--wp-line)
+	);
+	background-attachment: local;
+}
+
+.weekly-planner .wp-filler {
+	flex: 1;
+	min-height: var(--wp-line);
+	cursor: text;
+}
+
+.weekly-planner .wp-entry {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2, 8px);
+	min-height: var(--wp-line);
+	cursor: text;
+}
+
+.weekly-planner .wp-text {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.weekly-planner .wp-text > *,
+.weekly-planner .wp-text p,
+.weekly-planner .wp-text :is(h1, h2, h3, h4, h5, h6) {
+	margin: 0;
+	line-height: var(--wp-line);
+	font-size: inherit;
+}
+
+.weekly-planner .wp-text :is(h1, h2, h3, h4, h5, h6) {
+	font-weight: var(--font-bold, 700);
+}
+
+.weekly-planner .wp-text :is(ul, ol) {
+	padding-left: 1.2em;
+}
+
+.weekly-planner .wp-bullet {
+	color: var(--text-muted);
+}
+
+.weekly-planner .wp-task input.task-list-item-checkbox {
+	flex: none;
+	margin: calc((var(--wp-line) - 14px) / 2) 0 0;
+	width: 14px;
+	height: 14px;
+}
+
+.weekly-planner .wp-task.is-checked .wp-text {
+	color: var(--text-muted);
+	text-decoration: line-through;
+}
+
+.weekly-planner .wp-image {
+	height: calc(var(--wp-line) * var(--wp-image-lines, 3));
+	align-items: center;
+}
+
+.weekly-planner .wp-image img {
+	max-height: calc(var(--wp-line) * var(--wp-image-lines, 3) - 6px);
+	max-width: 100%;
+	border-radius: var(--radius-s, 4px);
+	cursor: zoom-in;
+}
+
+.weekly-planner .wp-missing {
+	color: var(--text-faint);
+}
+
+.weekly-planner .wp-editor {
+	flex: 1;
+	min-width: 0;
+	height: var(--wp-line);
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	font: inherit;
+	line-height: var(--wp-line);
+	color: var(--text-normal);
+}
+
+.weekly-planner .wp-editor:focus {
+	box-shadow: none;
+	background: var(--background-modifier-hover);
+}
+
+@container (max-width: 640px) {
+	.weekly-planner .wp-grid {
+		flex: none;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: none;
+		grid-auto-rows: auto;
+	}
+
+	.weekly-planner .wp-stack {
+		grid-template-rows: none;
+	}
+
+	.weekly-planner .wp-day {
+		min-height: calc(var(--wp-line) * 6);
+	}
+}
+
+.weekly-planner:has(.wp-grid) {
+	overflow-y: auto;
+}
