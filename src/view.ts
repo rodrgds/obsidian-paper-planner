@@ -241,7 +241,7 @@ export class PaperPlannerView extends ItemView {
 		});
 		this.registerDomEvent(this.trackEl, "drop", () => this.dragAt(null));
 		// The dragged entry's card may have left the strip: listen on the document.
-		this.registerDomEvent(document, "dragend", () => this.dragAt(null));
+		this.registerDomEvent(this.containerEl.ownerDocument, "dragend", () => this.dragAt(null));
 
 		// While an entry is open, a press elsewhere in the planner must not blur it:
 		// blurring saves and redraws the day, which would swallow the click. The
