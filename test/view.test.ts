@@ -23,6 +23,7 @@ mock.module("obsidian", () => ({
 	Notice: Stub,
 	Platform: { isMobile: false },
 	TFile: Stub,
+	debounce: (fn: unknown) => fn,
 	setIcon: () => {},
 	moment: () => ({}),
 	normalizePath: (path: string) => path,

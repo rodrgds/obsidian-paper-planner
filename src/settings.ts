@@ -9,6 +9,9 @@ export interface PlannerSettings {
 	imageLines: number;
 	/** Show finished tasks after the rest of the day. */
 	doneLast: boolean;
+	/** The year view of quarterly goals, and each week's band. */
+	quarters: boolean;
+	quarterFolder: string;
 }
 
 export const DEFAULT_SETTINGS: PlannerSettings = {
@@ -17,6 +20,8 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
 	daysAhead: 30,
 	imageLines: 3,
 	doneLast: true,
+	quarters: true,
+	quarterFolder: "quarters",
 };
 
 export class PlannerSettingTab extends PluginSettingTab {
@@ -53,6 +58,29 @@ export class PlannerSettingTab extends PluginSettingTab {
 					s.doneLast = v;
 					await this.plugin.saveSettings();
 				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Quarterly goals")
+			.setDesc("A year view of each quarter's goals, and the goals and #focus tasks above every week.")
+			.addToggle((t) =>
+				t.setValue(s.quarters).onChange(async (v) => {
+					s.quarters = v;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Quarter notes folder")
+			.setDesc("Each quarter's goals are a note here, such as 2026-Q4.md: one goal per line.")
+			.addText((t) =>
+				t
+					.setPlaceholder(DEFAULT_SETTINGS.quarterFolder)
+					.setValue(s.quarterFolder)
+					.onChange(async (v) => {
+						s.quarterFolder = v.trim().replace(/^\/+|\/+$/g, "") || DEFAULT_SETTINGS.quarterFolder;
+						await this.plugin.saveSettings();
+					}),
 			);
 
 		new Setting(containerEl)

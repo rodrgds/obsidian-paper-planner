@@ -68,14 +68,23 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	display: none;
 }
 
-.paper-planner .pp-grid {
-	position: relative;
+/* A week: its band over its days. */
+.paper-planner .pp-page {
 	flex: 0 0 100%;
-	box-sizing: border-box;
+	min-width: 0;
 	height: 100%;
-	padding: var(--size-4-4, 16px);
+	display: flex;
+	flex-direction: column;
 	scroll-snap-align: start;
 	scroll-snap-stop: always;
+}
+
+.paper-planner .pp-grid {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	box-sizing: border-box;
+	padding: var(--size-4-4, 16px);
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -436,4 +445,381 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 
 .pp-rule-hint.is-invalid {
 	color: var(--text-error);
+}
+
+/* Above each week: the week of the quarter, the quarter's goals, and the
+   week's focus. */
+.paper-planner .pp-band {
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1, 4px) var(--size-4-4, 16px);
+	padding: var(--size-4-3, 12px) var(--size-4-4, 16px) 0;
+	font-size: var(--font-ui-small, 13px);
+	color: var(--text-muted);
+}
+
+.paper-planner .pp-band + .pp-grid {
+	padding-top: var(--size-4-2, 8px);
+}
+
+.paper-planner .pp-band button {
+	height: auto;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+	border: none;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.paper-planner .pp-band .pp-band-week {
+	display: inline-flex;
+	gap: var(--size-4-2, 8px);
+	align-items: baseline;
+	color: var(--text-normal);
+	font-weight: var(--font-semibold, 600);
+	white-space: nowrap;
+}
+
+.paper-planner .pp-band-q {
+	color: var(--interactive-accent);
+}
+
+.paper-planner .pp-goals {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1, 4px) var(--size-4-3, 12px);
+}
+
+.paper-planner .pp-goal {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	max-width: 100%;
+	color: var(--text-normal);
+}
+
+.paper-planner .pp-goal-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.paper-planner .pp-goal-icon {
+	display: inline-flex;
+	color: var(--text-faint);
+}
+
+.paper-planner .pp-goal-icon svg {
+	width: 13px;
+	height: 13px;
+}
+
+.paper-planner .pp-goal.is-done {
+	color: var(--text-muted);
+	text-decoration: line-through;
+}
+
+.paper-planner .pp-goal.is-done .pp-goal-icon {
+	color: var(--interactive-accent);
+}
+
+.paper-planner .pp-band .pp-goals-empty {
+	color: var(--text-faint);
+}
+
+.paper-planner .pp-band .pp-goals-empty:hover {
+	color: var(--text-muted);
+}
+
+.paper-planner .pp-focus {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1, 4px) var(--size-4-3, 12px);
+	min-width: 0;
+}
+
+.paper-planner .pp-focus-label {
+	font-size: var(--font-ui-smaller, 12px);
+	font-weight: var(--font-semibold, 600);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+}
+
+.paper-planner .pp-focus-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--text-normal);
+	font-weight: var(--font-medium, 500);
+	cursor: pointer;
+}
+
+.paper-planner .pp-focus-item input.task-list-item-checkbox {
+	flex: none;
+	margin: 0;
+	width: var(--pp-check);
+	height: var(--pp-check);
+}
+
+.paper-planner .pp-focus-item.is-done {
+	color: var(--text-muted);
+	text-decoration: line-through;
+}
+
+.paper-planner .pp-band .pp-focus-add {
+	color: var(--text-faint);
+}
+
+.paper-planner .pp-band .pp-focus-add:hover {
+	color: var(--interactive-accent);
+}
+
+.paper-planner .pp-focus-input {
+	height: calc(var(--pp-check) + 10px);
+	min-width: min(260px, 60vw);
+	font-size: inherit;
+}
+
+.paper-planner .pp-band .pp-goals-toggle {
+	display: none;
+	align-items: center;
+	gap: 2px;
+	color: var(--text-muted);
+}
+
+.paper-planner .pp-goals-chevron {
+	display: inline-flex;
+	transition: transform 0.15s ease;
+}
+
+.paper-planner .pp-goals-chevron svg {
+	width: 14px;
+	height: 14px;
+}
+
+.paper-planner .pp-band.is-open .pp-goals-chevron {
+	transform: rotate(180deg);
+}
+
+/* Narrow: the goals fold into a count, opened with a tap, so the days keep
+   the screen; the week's focus stays in view. */
+@container (max-width: 640px) {
+	.paper-planner .pp-band .pp-goals-toggle {
+		display: inline-flex;
+	}
+
+	.paper-planner .pp-band:has(.pp-goals-toggle):not(.is-open) .pp-goals {
+		display: none;
+	}
+
+	.paper-planner .pp-goals {
+		flex-basis: 100%;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.paper-planner .pp-focus {
+		flex-basis: 100%;
+	}
+}
+
+.pp-view .pp-mode {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.pp-view .pp-mode-icon {
+	display: inline-flex;
+}
+
+.pp-view .pp-mode-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* Phones: the header has room for the week's dates or the words, not both. */
+.is-phone .pp-view .pp-mode-text,
+.is-phone .pp-view .pp-title-year {
+	display: none;
+}
+
+.is-phone .pp-view .pp-today {
+	margin-left: var(--size-4-1, 4px);
+}
+
+/* A phone swipes between weeks: the arrows make room for the dates. */
+.is-phone .pp-view:not(.pp-is-year) .pp-header > .clickable-icon {
+	display: none;
+}
+
+/* The year: four quarters, two by two at every width, phones included. */
+.paper-planner .pp-year {
+	display: none;
+	flex: 1;
+	min-width: 0;
+	box-sizing: border-box;
+	height: 100%;
+	padding: var(--size-4-4, 16px);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: repeat(2, minmax(0, 1fr));
+	gap: var(--pp-gap);
+}
+
+.paper-planner.is-year .pp-year {
+	display: grid;
+}
+
+.paper-planner.is-year .pp-track {
+	display: none;
+}
+
+.paper-planner .pp-quarter .pp-day-header {
+	border-bottom: none;
+	align-items: baseline;
+}
+
+.paper-planner .pp-quarter .pp-day-name {
+	font-size: 1.15em;
+}
+
+.paper-planner .pp-quarter .pp-day-date {
+	margin-right: auto;
+	white-space: nowrap;
+}
+
+.paper-planner .pp-score {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--size-4-2, 8px);
+	white-space: nowrap;
+}
+
+.paper-planner .pp-score-count {
+	font-weight: var(--font-normal, 400);
+	font-size: var(--font-ui-small, 13px);
+	color: var(--text-muted);
+}
+
+.paper-planner .pp-score-pct {
+	font-variant-numeric: tabular-nums;
+}
+
+/* The header's rule fills with the share of goals done. */
+.paper-planner .pp-progress {
+	flex: none;
+	height: 2px;
+	background: var(--background-modifier-border);
+}
+
+.paper-planner .pp-progress > div {
+	width: 0;
+	height: 100%;
+	background: var(--text-muted);
+	transition: width 0.3s ease;
+}
+
+.paper-planner .pp-quarter.is-today .pp-progress > div {
+	background: var(--interactive-accent);
+}
+
+/* One mark per week: empty, half filled while its focus is open, filled
+   once done. Weeks past the twelfth are for review. */
+.paper-planner .pp-weeks {
+	flex: none;
+	display: flex;
+	gap: 3px;
+	padding: 2px var(--size-4-3, 12px);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.paper-planner .pp-weeks .pp-week-mark {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 18px;
+	display: block;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.paper-planner .pp-week-mark::after {
+	content: "";
+	display: block;
+	width: 100%;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--background-modifier-border);
+}
+
+.paper-planner .pp-week-mark.is-review::after {
+	opacity: 0.5;
+}
+
+.paper-planner .pp-week-mark.is-open::after {
+	background: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.4);
+	opacity: 1;
+}
+
+.paper-planner .pp-week-mark.is-done::after {
+	background: var(--interactive-accent);
+	opacity: 1;
+}
+
+.paper-planner .pp-week-mark.is-now::after {
+	box-shadow: 0 0 0 1.5px var(--background-primary), 0 0 0 3px var(--text-muted);
+}
+
+.paper-planner .pp-week-mark:hover::after {
+	filter: brightness(0.9);
+}
+
+/* An empty quarter says what it is for. */
+.paper-planner .pp-quarter .pp-list:empty + .pp-filler::before {
+	content: "Add a goal";
+	color: var(--text-faint);
+}
+
+/* Phones: room at the bottom for the floating navigation bar. */
+.is-mobile .paper-planner .pp-year {
+	padding: var(--size-4-2, 8px) var(--size-4-2, 8px) calc(64px + var(--safe-area-inset-bottom, 0px));
+	gap: var(--size-4-2, 8px);
+}
+
+@container (max-width: 640px) {
+	/* Quarters keep their own scrolling, unlike the week's single column. */
+	.paper-planner .pp-quarter .pp-body {
+		overflow-y: auto;
+	}
+
+	.paper-planner .pp-quarter .pp-day-header {
+		flex-wrap: wrap;
+		column-gap: var(--size-4-2, 8px);
+		padding: var(--size-4-1, 4px) var(--size-4-2, 8px);
+	}
+
+	.paper-planner .pp-quarter .pp-body {
+		padding: 0 var(--size-4-2, 8px);
+	}
+
+	.paper-planner .pp-quarter .pp-weeks {
+		gap: 2px;
+		padding: 2px var(--size-4-2, 8px);
+	}
+
+	.paper-planner .pp-band {
+		padding: var(--size-4-2, 8px) var(--size-4-4, 16px) 0;
+	}
 }

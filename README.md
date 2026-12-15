@@ -18,6 +18,7 @@ A paper-style weekly planner for Obsidian, built on your daily notes.
 - **Tasks.** Check them off in the planner; finished ones move to the bottom.
 - **Move things around.** Right-click an entry (long-press on a phone) to move it to another day or to next week, or delete it.
 - **Swipe between weeks.** Swipe sideways (or two-finger swipe on a trackpad) to the weeks before and after, as far as you like. **Today** brings you back.
+- **Quarterly goals and a 12-week year**, with a year view of four quarters and each week's focus (see below).
 - **Recurring entries**, added up to 30 days ahead (see below).
 - **Follows your theme**, light or dark.
 - **Pin it anywhere.** Any file ending in `.planner` (say, an empty `Planner.planner`) opens the planner, so you can bookmark it, link to it, or add it as a shortcut in Notebook Navigator.
@@ -73,9 +74,19 @@ Add `from YYYY-MM-DD` to an interval to choose where it starts. Without it, week
 
 Each entry is added once to its days. Delete or move one and it stays that way. Editing a rule's text counts as a new rule, which fills the days ahead again.
 
+## Quarterly goals
+
+**Year** in the header shows the year's four quarters, two by two on every screen, phones included. Each quarter is a note in `quarters/`, such as `quarters/2026-Q4.md`, and each of its lines is a goal: write, tick, drag and move them as you do a day's entries. The quarter's heading shows how many goals are done, and its rule fills up to match.
+
+The year works in 12-week stretches. A week counts towards the quarter that holds most of its days, so a quarter has 12 to 14 weeks; those after the twelfth are for review. Above each week, the planner shows which week of its quarter it is (`Q4 Week 12 of 14`), the quarter's goals, and the week's focus.
+
+The week's focus is whichever of its tasks you tag `#focus`: the one or two things that move a goal forward this week. Add one from the band with **+**, which puts it on the week's first day, or add `#focus` to any task. Each quarter shows a mark per week, filled once the week's focus is done, half filled while it is open; tap a mark to open that week. A recurring task on Sundays, such as `- [ ] Plan next week's focus @ sun`, keeps the habit.
+
+On a phone the goals fold into a count above the days; tap it to see them.
+
 ## Settings
 
-Week start (Monday or Sunday), the recurring note, how many days ahead to fill, thumbnail height, and whether finished tasks go last.
+Quarterly goals (on or off) and their folder, week start (Monday or Sunday), the recurring note, how many days ahead to fill, thumbnail height, and whether finished tasks go last.
 
 The planner uses the core Daily notes plugin's folder, date format and template, and only creates a note when you write to that day.
 
