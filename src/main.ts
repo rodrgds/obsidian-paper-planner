@@ -1,4 +1,4 @@
-import { debounce, Notice, Plugin, type TAbstractFile, TFile } from "obsidian";
+import { debounce, type Events, Notice, Plugin, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import { dailyPath, editDailyNote } from "./dailyNotes";
 import { recurringHighlight } from "./highlight";
 import { mergeEntries, parseRecurring, planFill, removeEntries } from "./recurring";
@@ -47,6 +47,7 @@ export default class PaperPlannerPlugin extends Plugin {
 		const isRecurring = (path: string | undefined) => path === this.settings.recurringPath;
 		this.app.workspace.onLayoutReady(() => {
 			void this.fillRecurring(false);
+			this.keepStylesCurrent();
 			this.registerEvent(
 				this.app.workspace.on("editor-change", (_editor, info) => {
 					if (!isRecurring(info.file?.path)) return;
@@ -60,6 +61,50 @@ export default class PaperPlannerPlugin extends Plugin {
 				}),
 			);
 		});
+	}
+
+	/**
+	 * A sync (Self-hosted LiveSync among them) may reload the plugin when its
+	 * code arrives and before its stylesheet does, leaving the old styles
+	 * loaded. Load styles.css again whenever it differs from what is in use:
+	 * for a while after loading, when it changes on disk, and when the planner
+	 * is shown.
+	 */
+	private keepStylesCurrent(): void {
+		const path = `${this.manifest.dir}/styles.css`;
+		const refresh = debounce(() => void this.refreshStyles(path), 500, true);
+		const until = Date.now() + 3 * 60_000;
+		const timer = window.setInterval(() => {
+			if (Date.now() > until) window.clearInterval(timer);
+			else refresh();
+		}, 15_000);
+		this.registerInterval(timer);
+		// "raw" reports any file the vault sees change, its config folder included.
+		const vault: Events = this.app.vault;
+		this.registerEvent(vault.on("raw", (changed) => changed === path && refresh()));
+		this.registerEvent(
+			this.app.workspace.on("active-leaf-change", (leaf: WorkspaceLeaf | null) => {
+				if (leaf?.view instanceof PaperPlannerView) refresh();
+			}),
+		);
+		refresh();
+	}
+
+	private async refreshStyles(path: string): Promise<void> {
+		const { adapter } = this.app.vault;
+		if (!(await adapter.exists(path))) return;
+		const text = await adapter.read(path);
+		// Obsidian's own <style> for this plugin, which it removes on unload.
+		const ours = [...document.head.querySelectorAll("style")].filter((el) =>
+			el.textContent?.includes(".paper-planner .pp-track"),
+		);
+		if (ours.some((el) => el.textContent === text)) return;
+		if (ours[0]) {
+			ours[0].textContent = text;
+			return;
+		}
+		const el = document.head.createEl("style", { text });
+		this.register(() => el.detach());
 	}
 
 	async activateView(): Promise<void> {
