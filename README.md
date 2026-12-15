@@ -78,11 +78,11 @@ Each entry is added once to its days. Delete or move one and it stays that way. 
 
 **Year** in the header shows the year's four quarters, two by two on every screen, phones included. Each quarter is a note in `quarters/`, such as `quarters/2026-Q4.md`, and each of its lines is a goal: write, tick, drag and move them as you do a day's entries. The quarter's heading shows how many goals are done, and its rule fills up to match.
 
-The year works in 12-week stretches. A week counts towards the quarter that holds most of its days, so a quarter has 12 to 14 weeks; those after the twelfth are for review. Above each week, the planner shows which week of its quarter it is (`Q4 Week 12 of 14`), the quarter's goals, and the week's focus.
+The year works in 12-week stretches. A week counts towards the quarter that holds most of its days, so a quarter has 12 to 14 weeks; those after the twelfth are for review.
 
-The week's focus is whichever of its tasks you tag `#focus`: the one or two things that move a goal forward this week. Add one from the band with **+**, which puts it on the week's first day, or add `#focus` to any task. Each quarter shows a mark per week, filled once the week's focus is done, half filled while it is open; tap a mark to open that week. A recurring task on Sundays, such as `- [ ] Plan next week's focus @ sun`, keeps the habit.
+The week's focus is whichever of its tasks you tag `#focus`: the one or two things that move a goal forward this week. Each quarter shows a mark per week, filled once the week's focus is done and half filled while it is open; tap a mark to open that week. A recurring task on Sundays, such as `- [ ] Plan next week's focus @ sun`, keeps the habit.
 
-On a phone the goals fold into a count above the days; tap it to see them.
+The week view keeps its height for the days. Its header shows which week of its quarter it is (`Q4 Week 12 of 14`), how many goals are done, and the week's focus, to tick off or add to with **+** (it goes on the week's first day). Tap the week to see the quarter's goals and tick them off. Where the header is too narrow, the focus becomes a count in that menu; on a phone, the same line sits atop the days and scrolls away with them.
 
 ## Settings
 

@@ -82,12 +82,12 @@ interface Pane {
 	start: Date;
 	el: HTMLElement;
 	grid: HTMLElement;
-	/** The quarter's goals and the week's focus, above the days. */
-	band: HTMLElement;
+	/** The week's place in its quarter and its focus, atop the days on narrow screens. */
+	row: HTMLElement;
 	quarter: Quarter;
 	/** The quarter note's text. */
 	goals: string;
-	/** The band's focus input is open: redrawing it would close it. */
+	/** A focus is being typed in: redrawing would close its input. */
 	typing: boolean;
 	days: Day[];
 }
@@ -119,8 +119,8 @@ export class PaperPlannerView extends ItemView {
 	private modeEl!: HTMLElement;
 	private modeIcon!: HTMLElement;
 	private modeText!: HTMLElement;
-	/** On narrow screens the quarter's goals fold into one line, until opened. */
-	private goalsOpen = false;
+	/** The current week's place in its quarter and its focus, in the header when there is room. */
+	private infoEl!: HTMLElement;
 	private prevEl!: HTMLElement;
 	private nextEl!: HTMLElement;
 	/** Daily notes changed: the year view's weeks may have a new focus. */
@@ -189,6 +189,7 @@ export class PaperPlannerView extends ItemView {
 		const mode = header.createEl("button", { cls: "pp-today pp-mode" });
 		this.modeIcon = mode.createSpan({ cls: "pp-mode-icon" });
 		this.modeText = mode.createSpan({ cls: "pp-mode-text" });
+		this.infoEl = header.createDiv({ cls: "pp-week-info" });
 		this.prevEl = prev;
 		this.nextEl = next;
 		this.modeEl = mode;
@@ -207,6 +208,14 @@ export class PaperPlannerView extends ItemView {
 		const resize = new ResizeObserver(() => this.center());
 		resize.observe(this.trackEl);
 		this.register(() => resize.disconnect());
+		// Narrow panes have no room in the header for the week's focus: it
+		// moves atop the days instead.
+		const width = new ResizeObserver(() => {
+			this.containerEl.toggleClass("pp-narrow", this.contentEl.clientWidth <= 640);
+			this.fitInfo();
+		});
+		width.observe(this.contentEl);
+		this.register(() => width.disconnect());
 		// The year: four quarters, two by two at every width.
 		this.yearEl = root.createDiv({ cls: "pp-year" });
 
@@ -317,6 +326,8 @@ export class PaperPlannerView extends ItemView {
 		this.contentEl.toggleClass("is-year", year);
 		this.containerEl.toggleClass("pp-is-year", year);
 		this.modeEl.toggle(this.plugin.settings.quarters);
+		this.infoEl.toggle(this.plugin.settings.quarters && !year);
+		this.infoEl.empty();
 		this.modeText.setText(year ? "Week" : "Year");
 		setIcon(this.modeIcon, year ? "calendar-days" : "layout-grid");
 		this.modeEl.setAttr("aria-label", year ? "Show the week" : "Show the year's quarters");
@@ -619,6 +630,7 @@ export class PaperPlannerView extends ItemView {
 
 	private panesChanged(): void {
 		this.days = this.panes.flatMap((pane) => pane.days);
+		if (this.panes[1]) this.drawBand(this.panes[1]);
 		// Phones leave out the year when the week has only one, to fit the header.
 		const label = weekRangeLabel(this.start);
 		const single = /^(.*)(, \d{4})$/.exec(label);
@@ -700,15 +712,15 @@ export class PaperPlannerView extends ItemView {
 	/** Build a week's cards; their entries arrive with `reload`. */
 	private buildPane(start: Date): Pane {
 		const page = createDiv({ cls: "pp-page" });
-		const band = page.createDiv({ cls: "pp-band" });
-		band.toggle(this.plugin.settings.quarters);
 		const grid = page.createDiv({ cls: "pp-grid" });
+		const row = grid.createDiv({ cls: "pp-weekrow" });
+		row.toggle(this.plugin.settings.quarters);
 		const todayIso = isoDate(new Date());
 		const pane: Pane = {
 			start,
 			el: page,
 			grid,
-			band,
+			row,
 			quarter: weekInQuarter(start, this.plugin.settings.weekStart).quarter,
 			goals: "",
 			typing: false,
@@ -757,7 +769,7 @@ export class PaperPlannerView extends ItemView {
 		return pane;
 	}
 
-	/** Read the week's quarter note, for its band. */
+	/** Read the week's quarter note, for its goals. */
 	private async loadGoals(pane: Pane): Promise<void> {
 		const file = this.app.vault.getFileByPath(this.quarterNote(pane.quarter));
 		const text = file ? await this.app.vault.cachedRead(file) : "";
@@ -767,53 +779,40 @@ export class PaperPlannerView extends ItemView {
 	}
 
 	/**
-	 * Above the week: which week of the quarter it is, the quarter's goals,
-	 * and the week's focus, the tasks tagged #focus in its days.
+	 * The week's place in its quarter and its focus: in the header for the
+	 * week on screen, and atop each week's days, shown on narrow screens.
 	 */
 	private drawBand(pane: Pane): void {
 		if (pane.typing || !this.plugin.settings.quarters) return;
-		const band = pane.band;
-		band.empty();
+		this.fillWeek(pane.row, pane);
+		if (pane === this.panes[1]) this.fillWeek(this.infoEl, pane);
+	}
+
+	/**
+	 * "Q4 Week 12 of 14 2/5", which opens the quarter's goals, and the week's
+	 * focus: its tasks tagged #focus, which can be ticked and added to here.
+	 */
+	private fillWeek(el: HTMLElement, pane: Pane): void {
+		el.empty();
 		const { quarter, week, weeks } = weekInQuarter(pane.start, this.plugin.settings.weekStart);
-		const showYear = () => this.setMode("year", { year: quarter.year });
-
-		const label = band.createEl("button", { cls: "pp-band-week", attr: { "aria-label": "Show the year's quarters" } });
-		label.createSpan({ cls: "pp-band-q", text: `Q${quarter.q}` });
-		label.createSpan({ text: week > 12 ? `Week ${week} of ${weeks}, review` : `Week ${week} of ${weeks}` });
-		label.addEventListener("click", showYear);
-
-		const progress = goalProgress(pane.goals);
-		if (progress.total) {
-			const toggle = band.createEl("button", { cls: "pp-goals-toggle", attr: { "aria-expanded": String(this.goalsOpen) } });
-			toggle.createSpan({ text: `${progress.done}/${progress.total} goals` });
-			setIcon(toggle.createSpan({ cls: "pp-goals-chevron" }), "chevron-down");
-			toggle.addEventListener("click", () => {
-				this.goalsOpen = !this.goalsOpen;
-				for (const p of this.panes) this.drawBand(p);
-			});
+		const chip = el.createEl("button", { cls: "pp-week-chip", attr: { "aria-label": `Q${quarter.q} goals` } });
+		chip.createSpan({ cls: "pp-week-q", text: `Q${quarter.q}` });
+		chip.createSpan({ cls: "pp-week-n", text: week > 12 ? `Week ${week} of ${weeks}, review` : `Week ${week} of ${weeks}` });
+		const { done, total } = goalProgress(pane.goals);
+		if (total) chip.createSpan({ cls: "pp-week-goals", text: `${done}/${total}` });
+		// When the focus does not fit beside it, the chip counts it instead.
+		const focused = pane.days.flatMap((day) => focusTasks(day.text));
+		if (focused.length) {
+			const count = chip.createSpan({ cls: "pp-focus-count" });
+			setIcon(count.createSpan({ cls: "pp-focus-mark" }), "crosshair");
+			count.createSpan({ text: `${focused.filter((t) => t.checked).length}/${focused.length}` });
 		}
-		band.toggleClass("is-open", this.goalsOpen);
+		setIcon(chip.createSpan({ cls: "pp-week-chevron" }), "chevron-down");
+		chip.addEventListener("click", (e) => this.goalsMenu(pane, e));
 
-		const goals = band.createDiv({ cls: "pp-goals" });
-		let any = false;
-		for (const entry of displayOrder(parseEntries(pane.goals), true)) {
-			const kind = classify(entry.raw);
-			if (kind.kind === "image") continue;
-			any = true;
-			const goal = goals.createSpan({ cls: "pp-goal" });
-			if (kind.kind === "task") {
-				setIcon(goal.createSpan({ cls: "pp-goal-icon" }), kind.checked ? "circle-check" : "circle");
-				if (kind.checked) goal.addClass("is-done");
-			}
-			goal.createSpan({ cls: "pp-goal-text", text: plainText(kind.text) });
-		}
-		if (!any) {
-			const empty = goals.createEl("button", { cls: "pp-goals-empty", text: `Set goals for Q${quarter.q}` });
-			empty.addEventListener("click", showYear);
-		}
-
-		const focus = band.createDiv({ cls: "pp-focus" });
-		focus.createSpan({ cls: "pp-focus-label", text: "This week" });
+		const focus = el.createDiv({ cls: "pp-focus" });
+		const mark = focus.createSpan({ cls: "pp-focus-mark", attr: { "aria-label": "This week's focus" } });
+		setIcon(mark, "crosshair");
 		let count = 0;
 		for (const day of pane.days) {
 			for (const task of focusTasks(day.text)) {
@@ -828,18 +827,93 @@ export class PaperPlannerView extends ItemView {
 					this.renderDay(day);
 				});
 				const kind = classify(task.raw);
-				item.createSpan({ text: plainText(kind.kind === "task" ? kind.text : task.raw) });
+				item.createSpan({ cls: "pp-focus-text", text: plainText(kind.kind === "task" ? kind.text : task.raw) });
 			}
 		}
 		const add = focus.createEl("button", {
 			cls: "pp-focus-add",
-			text: count ? "+" : "Set the focus",
-			attr: { "aria-label": "Add a task for this week's focus, on its first day" },
+			attr: { "aria-label": "Add this week's focus: a task on its first day, tagged #focus" },
 		});
+		// The mark leads the focus; with none yet, the button says what it is for.
+		mark.toggle(count > 0);
+		setIcon(add.createSpan({ cls: "pp-focus-add-icon" }), count ? "plus" : "crosshair");
+		if (!count) add.createSpan({ text: "Set this week's focus" });
 		add.addEventListener("click", () => this.typeFocus(pane, add));
+		if (el === this.infoEl) this.fitInfo();
 	}
 
-	/** Type a focus task in the band; it goes to the week's first day, tagged #focus. */
+	/** In the header, a focus cut short becomes a count on the chip; its menu lists it. */
+	private fitInfo(): void {
+		const el = this.infoEl;
+		el.removeClass("is-tight");
+		const cut = Array.from(el.querySelectorAll<HTMLElement>(".pp-focus-text")).some((t) => t.scrollWidth > t.clientWidth + 1);
+		const add = el.querySelector<HTMLElement>(".pp-focus-add");
+		const hidden = add !== null && add.getBoundingClientRect().right > el.getBoundingClientRect().right + 1;
+		el.toggleClass("is-tight", cut || hidden);
+	}
+
+	/** The quarter's goals, to tick off, and the way to the year. A sheet on phones. */
+	private goalsMenu(pane: Pane, e: MouseEvent): void {
+		this.finishActive();
+		const quarter = pane.quarter;
+		const showYear = () => this.setMode("year", { year: quarter.year });
+		const menu = new Menu();
+		let any = false;
+		for (const entry of displayOrder(parseEntries(pane.goals), true)) {
+			const kind = classify(entry.raw);
+			if (kind.kind === "image") continue;
+			any = true;
+			menu.addItem((item) => {
+				item.setTitle(plainText(kind.text));
+				if (kind.kind !== "task") return item.onClick(showYear);
+				item.setIcon(kind.checked ? "circle-check" : "circle").onClick(() => void this.toggleGoal(pane, entry));
+			});
+		}
+		if (!any) menu.addItem((item) => item.setTitle(`Set goals for Q${quarter.q}`).setIcon("target").onClick(showYear));
+		menu.addSeparator();
+		// The week's focus too, for when the header has no room to show it.
+		for (const day of pane.days) {
+			for (const task of focusTasks(day.text)) {
+				const kind = classify(task.raw);
+				menu.addItem((item) =>
+					item
+						.setTitle(plainText(kind.kind === "task" ? kind.text : task.raw))
+						.setIcon(task.checked ? "square-check" : "square")
+						.onClick(() => {
+							if (day.editing) return;
+							this.write(day, toggleTask(task.line, task.raw));
+							this.renderDay(day);
+						}),
+				);
+			}
+		}
+		menu.addItem((item) =>
+			item
+				.setTitle("Add this week's focus")
+				.setIcon("crosshair")
+				.onClick(() => {
+					const narrow = this.containerEl.hasClass("pp-narrow");
+					const host = narrow || pane !== this.panes[1] ? pane.row : this.infoEl;
+					host.removeClass("is-tight");
+					const add = host.querySelector<HTMLElement>(".pp-focus-add");
+					if (add) this.typeFocus(pane, add);
+				}),
+		);
+		menu.addSeparator();
+		menu.addItem((item) => item.setTitle("Show the year").setIcon("layout-grid").onClick(showYear));
+		menu.showAtMouseEvent(e);
+	}
+
+	private async toggleGoal(pane: Pane, entry: Entry): Promise<void> {
+		try {
+			await editNote(this.app, this.quarterNote(pane.quarter), (text) => toggleTask(entry.line, entry.raw)(text).text, async () => "");
+		} catch (err) {
+			console.error("Paper Planner: goal toggle failed", err);
+			new Notice("Paper Planner: could not save the change.");
+		}
+	}
+
+	/** Type a focus task in place of `button`; it goes to the week's first day, tagged #focus. */
 	private typeFocus(pane: Pane, button: HTMLElement): void {
 		this.finishActive();
 		pane.typing = true;
