@@ -1,6 +1,6 @@
 /** Quarters, their weeks, goals and each week's focus. Pure helpers. */
 import { classify, parseEntries } from "./lines";
-import { addDays, type WeekStart, weekStartOf } from "./week";
+import { addDays, isoDate, type WeekStart, weekStartOf } from "./week";
 
 export interface Quarter {
 	year: number;
@@ -49,7 +49,8 @@ export function quarterWeeks(quarter: Quarter, weekStart: WeekStart): Date[] {
 export function weekInQuarter(start: Date, weekStart: WeekStart): { quarter: Quarter; week: number; weeks: number } {
 	const quarter = quarterOfWeek(start);
 	const weeks = quarterWeeks(quarter, weekStart);
-	const week = weeks.findIndex((w) => w.getTime() === start.getTime()) + 1;
+	const target = isoDate(start);
+	const week = weeks.findIndex((w) => isoDate(w) === target) + 1;
 	return { quarter, week, weeks: weeks.length };
 }
 

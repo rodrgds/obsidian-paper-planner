@@ -10,6 +10,8 @@
 	container-type: inline-size;
 	outline: none;
 	position: relative;
+	/* Invisible probe so JS can read the browser-resolved hardware safe-area inset. */
+	scroll-margin-bottom: var(--safe-area-inset-bottom, 0px);
 }
 
 .pp-view .view-header-title {
@@ -110,6 +112,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 
 .paper-planner .pp-day.is-drop-target {
 	border-color: var(--interactive-accent);
+	background: var(--background-modifier-hover);
 }
 
 .paper-planner .pp-day-header {
@@ -389,10 +392,6 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	box-shadow: var(--shadow-l);
 }
 
-.paper-planner .pp-day.is-drop-target {
-	background: var(--background-modifier-hover);
-}
-
 /* Holding an entry must not select its text. */
 .is-mobile .paper-planner .pp-entry {
 	-webkit-user-select: none;
@@ -416,7 +415,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
    A grid's bottom padding is not scrolled into view; the card's margin is. */
 @container (max-width: 640px) {
 	.is-mobile .paper-planner .pp-grid .pp-day:last-child {
-		margin-bottom: calc(64px + var(--safe-area-inset-bottom, 0px));
+		margin-bottom: calc(64px + var(--pp-bottom-inset, min(var(--safe-area-inset-bottom, 0px), 48px)));
 	}
 }
 
@@ -619,6 +618,15 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	flex: 0 0 0;
 }
 
+.pp-view .pp-week-info.is-typing .pp-focus {
+	flex: 1 1 auto;
+}
+
+.pp-view .pp-week-info.is-typing .pp-focus-item,
+.pp-view .pp-week-info.is-typing .pp-focus-mark {
+	display: none;
+}
+
 .pp-focus-mark svg {
 	width: 14px;
 	height: 14px;
@@ -626,7 +634,9 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 
 .pp-focus-input {
 	height: 26px;
-	min-width: min(260px, 60vw);
+	flex: 1 1 200px;
+	min-width: 120px;
+	max-width: 300px;
 	font-size: inherit;
 }
 
@@ -636,27 +646,20 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 		display: flex;
 		flex: none;
 		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px var(--size-4-2, 8px);
 		padding: 0 var(--size-4-1, 4px);
 	}
 
 	.paper-planner .pp-weekrow .pp-week-chip {
+		order: 0;
 		margin-left: calc(-1 * var(--size-4-2, 8px));
 	}
 
-	/* The chip on the first line with the add button at its end, then the
-	   week's focus, a task a line. */
-	.paper-planner .pp-weekrow {
-		position: relative;
-	}
-
+	/* The chip and add button share the top line (wrapping cleanly if narrow),
+	   then each focus task takes its own line below. */
 	.paper-planner .pp-weekrow .pp-focus {
-		flex-basis: 100%;
-		flex-direction: column;
-		align-items: stretch;
-		gap: 2px;
-	}
-
-	.paper-planner .pp-weekrow .pp-focus:not(:has(.pp-focus-item)) {
 		display: contents;
 	}
 
@@ -664,14 +667,21 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 		display: none;
 	}
 
+	.paper-planner .pp-weekrow .pp-focus-add {
+		order: 1;
+	}
+
 	.paper-planner .pp-weekrow .pp-focus-item {
+		order: 2;
+		flex: 1 0 100%;
 		max-width: 100%;
 	}
 
-	.paper-planner .pp-weekrow .pp-focus-add {
-		position: absolute;
-		top: 2px;
-		right: var(--size-4-1, 4px);
+	.paper-planner .pp-weekrow .pp-focus-input {
+		order: 2;
+		flex: 1 0 100%;
+		min-width: 0;
+		max-width: none;
 	}
 }
 
@@ -710,7 +720,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 .paper-planner .pp-year {
 	display: grid;
 	flex: 1 0 0;
-	min-height: 32em;
+	min-height: var(--pp-year-height, 28em);
 	box-sizing: border-box;
 	padding: var(--size-4-4, 16px);
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -725,6 +735,10 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	overflow-y: auto;
 	overscroll-behavior-y: contain;
 	scrollbar-width: none;
+}
+
+.paper-planner .pp-page.is-year::-webkit-scrollbar {
+	display: none;
 }
 
 .paper-planner .pp-quarter .pp-day-header {
@@ -835,35 +849,61 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	color: var(--text-faint);
 }
 
-/* Phones: room at the bottom for the floating navigation bar. Android's
-   Obsidian sets the bottom inset to the keyboard's height while it is open,
-   which would leave the quarters no room: a real inset is never that tall. */
+/* Phones: room at the bottom for the floating navigation bar. Uses the
+   resting safe-area inset so Android's keyboard never inflates it. */
 .is-mobile .paper-planner .pp-year {
-	padding: var(--size-4-2, 8px) var(--size-4-2, 8px) calc(64px + min(var(--safe-area-inset-bottom, 0px), 48px));
+	padding: var(--size-4-2, 8px) var(--size-4-2, 8px) calc(64px + var(--pp-bottom-inset, min(var(--safe-area-inset-bottom, 0px), 48px)));
 	gap: var(--size-4-2, 8px);
+}
+
+.is-mobile .paper-planner .pp-grid,
+.is-mobile .paper-planner .pp-quarter .pp-body {
+	scrollbar-width: none;
+}
+
+.is-mobile .paper-planner .pp-grid::-webkit-scrollbar,
+.is-mobile .paper-planner .pp-quarter .pp-body::-webkit-scrollbar {
+	display: none;
 }
 
 @container (max-width: 640px) {
 	/* Quarters keep their own scrolling, unlike the week's single column. */
 	.paper-planner .pp-quarter .pp-body {
 		overflow-y: auto;
+		padding: 0 var(--size-4-2, 8px);
 	}
 
+	/* Keep every quarter's heading on one row so cards in a row stay aligned. */
 	.paper-planner .pp-quarter .pp-day-header {
-		flex-wrap: wrap;
-		column-gap: var(--size-4-2, 8px);
+		flex-wrap: nowrap;
+		gap: 4px;
 		padding: var(--size-4-1, 4px) var(--size-4-2, 8px);
 	}
 
-	.paper-planner .pp-quarter .pp-body {
-		padding: 0 var(--size-4-2, 8px);
+	.paper-planner .pp-quarter .pp-day-name,
+	.paper-planner .pp-quarter .pp-score {
+		flex: none;
+	}
+
+	.paper-planner .pp-quarter .pp-day-date {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: var(--font-ui-smaller, 12px);
+	}
+
+	.paper-planner .pp-quarter .pp-score-count {
+		display: none;
+	}
+
+	.paper-planner .pp-quarter .pp-score-pct {
+		font-size: var(--font-ui-small, 13px);
 	}
 
 	.paper-planner .pp-quarter .pp-weeks {
 		gap: 2px;
 		padding: 2px var(--size-4-2, 8px);
 	}
-
 }
 
 /* An entry dragged to an edge of the strip turns the page there: the edge

@@ -157,6 +157,10 @@ export class PaperPlannerView extends ItemView {
 	private active: { finish: () => void } | null = null;
 	/** Rendered Markdown per entry text, so redrawing a day is synchronous and does not flicker. */
 	private rendered = new Map<string, HTMLElement>();
+	/** Unobstructed track height and safe-area inset on mobile, kept steady while the keyboard is open. */
+	private resting = { width: 0, height: 0, inset: -1 };
+	/** Calendar day last rendered as today, so Today refreshes after midnight. */
+	private todayIso = "";
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -215,11 +219,13 @@ export class PaperPlannerView extends ItemView {
 				this.settleTimer = window.setTimeout(() => this.settle(), 150);
 			});
 		this.registerDomEvent(this.trackEl, "wheel", (e) => this.onWheel(e), { passive: false });
-		// Keep the current week in view when the pane is resized or first shown.
-		// A phone's keyboard shrinks the pane: keep the line being typed in view.
+		// Keep the current page in view when the pane is resized or first shown.
+		// On mobile, keep the year's size steady when the keyboard shrinks the pane
+		// and scroll only the vertical container so the editing line stays visible.
 		const resize = new ResizeObserver(() => {
+			this.syncMetrics();
 			this.center();
-			this.trackEl.querySelector(".pp-entry.is-editing")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+			this.revealEditing();
 		});
 		resize.observe(this.trackEl);
 		this.register(() => resize.disconnect());
@@ -308,10 +314,14 @@ export class PaperPlannerView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		this.finishActive();
+		this.refreshWeeks.cancel();
 		if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
 		window.clearTimeout(this.swipe.timer);
 		for (const pane of this.panes) this.dropPane(pane);
 		this.panes = [];
+		this.days = [];
+		this.rendered.clear();
 		this.dragAt(null);
 		this.contentEl.empty();
 		this.headerControls?.remove();
@@ -529,6 +539,7 @@ export class PaperPlannerView extends ItemView {
 	/** Render the week holding `date`, with its neighbours on either side. */
 	private goTo(date: Date): void {
 		this.finishActive();
+		this.todayIso = isoDate(new Date());
 		this.page = this.pageStart(date);
 		for (const pane of this.panes) this.dropPane(pane);
 		// Link styles depend on which notes exist; start each page fresh.
@@ -553,7 +564,9 @@ export class PaperPlannerView extends ItemView {
 
 	/** Back to this week or year, reusing it when it is already on screen or next to it. */
 	private showToday(): void {
-		const today = this.pageStart(new Date());
+		const now = new Date();
+		const today = this.pageStart(now);
+		if (this.todayIso && this.todayIso !== isoDate(now)) return this.goTo(today);
 		const pages =
 			this.mode === "year"
 				? today.getFullYear() - this.page.getFullYear()
@@ -574,6 +587,7 @@ export class PaperPlannerView extends ItemView {
 		const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.heading = dir;
 		this.trackEl.scrollTo({ left: (1 + dir) * width, behavior: smooth ? "smooth" : "instant" });
+		if (!smooth) this.settle();
 	}
 
 	/**
@@ -690,6 +704,63 @@ export class PaperPlannerView extends ItemView {
 	/** Show the current week, the middle of the strip. */
 	private center(): void {
 		this.trackEl.scrollLeft = this.trackEl.clientWidth;
+	}
+
+	/**
+	 * Keep the year's height and bottom safe-area inset steady when a phone's
+	 * keyboard shrinks the view: quarters stay the same size and the page
+	 * scrolls instead of squeezing them. Resets on rotation or desktop.
+	 */
+	private syncMetrics(): void {
+		const body = this.containerEl.ownerDocument.body;
+		const mobile = Platform.isMobile || body.classList.contains("is-mobile");
+		if (!mobile) {
+			this.resting = { width: 0, height: 0, inset: -1 };
+			this.contentEl.style.removeProperty("--pp-year-height");
+			this.contentEl.style.removeProperty("--pp-bottom-inset");
+			return;
+		}
+		const w = this.trackEl.clientWidth;
+		const h = this.trackEl.clientHeight;
+		if (!w || !h) return;
+		if (w !== this.resting.width) {
+			this.resting.width = w;
+			this.resting.height = h;
+		} else if (h > this.resting.height) {
+			this.resting.height = h;
+		}
+		this.contentEl.style.setProperty("--pp-year-height", `${this.resting.height}px`);
+		// Obsidian on Android points --safe-area-inset-bottom at the keyboard (~300px)
+		// while it is open; a real screen inset is never over 64px.
+		const rawInset = parseFloat(getComputedStyle(this.contentEl).scrollMarginBottom) || 0;
+		if (rawInset <= 64 && !body.classList.contains("keyboard-animating")) {
+			this.resting.inset = rawInset;
+		}
+		if (this.resting.inset >= 0) {
+			this.contentEl.style.setProperty("--pp-bottom-inset", `${this.resting.inset}px`);
+		}
+	}
+
+	/** Keep the editing line comfortably visible vertically, without touching horizontal scroll. */
+	private revealEditing(): void {
+		const row = this.trackEl.querySelector<HTMLElement>(".pp-entry.is-editing");
+		if (!row) return;
+		const pad = 24;
+		const body = row.closest<HTMLElement>(".pp-body");
+		if (body && body.scrollHeight > body.clientHeight + 1) scrollChildIntoView(body, row, pad);
+		const page = row.closest<HTMLElement>(".pp-page.is-year, .pp-grid");
+		if (!page || page.scrollHeight <= page.clientHeight + 1) return;
+		const card = row.closest<HTMLElement>(".pp-quarter");
+		if (card && page.classList.contains("is-year") && card.offsetHeight + 16 <= page.clientHeight) {
+			const padTop = card.parentElement ? parseFloat(getComputedStyle(card.parentElement).paddingTop) || 0 : 0;
+			const cRect = card.getBoundingClientRect();
+			const pRect = page.getBoundingClientRect();
+			if (cRect.top < pRect.top + padTop - 1 || cRect.bottom > pRect.bottom) {
+				page.scrollTop = Math.max(0, page.scrollTop + (cRect.top - pRect.top) - padTop);
+			}
+			return;
+		}
+		scrollChildIntoView(page, row, pad);
 	}
 
 	/** Save the entry being edited, if any. */
@@ -867,9 +938,11 @@ export class PaperPlannerView extends ItemView {
 				box.checked = task.checked;
 				if (task.checked) item.addClass("is-done");
 				box.addEventListener("click", (e) => {
-					if (day.editing) return e.preventDefault();
-					this.write(day, toggleTask(task.line, task.raw));
-					this.renderDay(day);
+					e.preventDefault();
+					this.afterSave(day, { line: task.line, raw: task.raw }, (found) => {
+						this.write(day, toggleTask(found.line, found.raw));
+						this.renderDay(day);
+					});
 				});
 				const kind = classify(task.raw);
 				item.createSpan({ cls: "pp-focus-text", text: plainText(kind.kind === "task" ? kind.text : task.raw) });
@@ -883,7 +956,7 @@ export class PaperPlannerView extends ItemView {
 		mark.toggle(count > 0);
 		setIcon(add.createSpan({ cls: "pp-focus-add-icon" }), count ? "plus" : "crosshair");
 		if (!count) add.createSpan({ text: "Set this week's focus" });
-		add.addEventListener("click", () => this.typeFocus(pane, add));
+		add.addEventListener("click", () => this.typeFocus(pane, el));
 		if (el === this.infoEl) this.fitInfo();
 	}
 
@@ -925,9 +998,10 @@ export class PaperPlannerView extends ItemView {
 						.setTitle(plainText(kind.kind === "task" ? kind.text : task.raw))
 						.setIcon(task.checked ? "square-check" : "square")
 						.onClick(() => {
-							if (day.editing) return;
-							this.write(day, toggleTask(task.line, task.raw));
-							this.renderDay(day);
+							this.afterSave(day, { line: task.line, raw: task.raw }, (found) => {
+								this.write(day, toggleTask(found.line, found.raw));
+								this.renderDay(day);
+							});
 						}),
 				);
 			}
@@ -939,9 +1013,7 @@ export class PaperPlannerView extends ItemView {
 				.onClick(() => {
 					const narrow = this.containerEl.hasClass("pp-narrow");
 					const host = narrow || pane !== this.panes[1] ? pane.row : this.infoEl;
-					host.removeClass("is-tight");
-					const add = host.querySelector<HTMLElement>(".pp-focus-add");
-					if (add) this.typeFocus(pane, add);
+					this.typeFocus(pane, host);
 				}),
 		);
 		menu.addSeparator();
@@ -951,17 +1023,25 @@ export class PaperPlannerView extends ItemView {
 
 	private async toggleGoal(pane: Pane, entry: Entry): Promise<void> {
 		try {
-			await editNote(this.app, this.quarterNote(pane.quarter), (text) => toggleTask(entry.line, entry.raw)(text).text, async () => "");
+			const text = await editNote(this.app, this.quarterNote(pane.quarter), (t) => toggleTask(entry.line, entry.raw)(t).text, async () => "");
+			if (this.panes.includes(pane)) {
+				pane.goals = text;
+				this.drawBand(pane);
+			}
 		} catch (err) {
 			console.error("Paper Planner: goal toggle failed", err);
 			new Notice("Paper Planner: could not save the change.");
 		}
 	}
 
-	/** Type a focus task in place of `button`; it goes to the week's first day, tagged #focus. */
-	private typeFocus(pane: Pane, button: HTMLElement): void {
+	/** Type a focus task in place of `host`'s add button; it goes to the week's first day, tagged #focus. */
+	private typeFocus(pane: Pane, host: HTMLElement): void {
 		this.finishActive();
+		host.removeClass("is-tight");
+		const button = host.querySelector<HTMLElement>(".pp-focus-add");
+		if (!button) return;
 		pane.typing = true;
+		host.addClass("is-typing");
 		const input = createEl("input", {
 			cls: "pp-focus-input",
 			type: "text",
@@ -974,6 +1054,7 @@ export class PaperPlannerView extends ItemView {
 			if (done) return;
 			done = true;
 			pane.typing = false;
+			host.removeClass("is-typing");
 			const value = input.value.replace(/\s+/g, " ").trim();
 			const day = pane.days[0];
 			if (save && value && !day.editing && this.panes.includes(pane)) {
@@ -1100,15 +1181,21 @@ export class PaperPlannerView extends ItemView {
 
 	/** Apply an edit to the in-memory note now and to the file in order. Returns the edited line. */
 	private write(day: Day, edit: Edit): number {
+		return this.writeTracked(day, edit).line;
+	}
+
+	private writeTracked(day: Day, edit: Edit): { line: number; saved: Promise<boolean> } {
 		const local = edit(day.text);
 		day.text = local.text;
-		day.queue = day.queue
-			.then(() => day.edit((text) => edit(text).text))
+		const saved = day.queue
+			.then(() => day.edit((text) => edit(text).text).then(() => true))
 			.catch((e) => {
 				console.error("Paper Planner: write failed", e);
 				new Notice("Paper Planner: could not save the change.");
+				return false;
 			});
-		return local.line;
+		day.queue = saved;
+		return { line: local.line, saved };
 	}
 
 	/** Edit an entry in place, with the cursor at `point` (relative to the row) or at the end. */
@@ -1160,19 +1247,23 @@ export class PaperPlannerView extends ItemView {
 			this.active = null;
 			const value = expandShortcuts(read().replace(/\r?\n/g, " ").trimEnd());
 			teardown();
-			const line = commit(value, reason);
-			day.editing = false;
 			const prevRow = row.previousElementSibling as HTMLElement | null;
 			const prevLine = prevRow?.dataset.line;
+			const prevRaw = prevLine !== undefined ? parseEntries(day.text).find((e) => e.line === Number(prevLine))?.raw : undefined;
+			const line = commit(value, reason);
+			day.editing = false;
 			this.renderDay(day);
-			if (reason === "enter") {
+			if (reason === "enter" && line >= 0) {
 				const entry = parseEntries(day.text).find((e) => e.line === line) ?? null;
-				this.startNew(day, line < 0 ? null : entry);
-			} else if (reason === "backspace" && prevLine !== undefined) {
-				const lineNo = Number(prevLine);
-				const entry = parseEntries(day.text).find((e) => e.line === lineNo);
-				const target = day.list.querySelector<HTMLElement>(`[data-line="${lineNo}"]`);
-				if (entry && target) this.startEdit(day, entry, target);
+				this.startNew(day, entry);
+			} else if (reason === "backspace" && prevLine !== undefined && prevRaw !== undefined) {
+				const targetLine = Number(prevLine);
+				let found: Entry | null = null;
+				for (const e of parseEntries(day.text)) {
+					if (e.raw === prevRaw && (!found || Math.abs(e.line - targetLine) < Math.abs(found.line - targetLine))) found = e;
+				}
+				const target = found && day.list.querySelector<HTMLElement>(`[data-line="${found.line}"]`);
+				if (found && target) this.startEdit(day, found, target);
 			} else if (day.dirty) {
 				day.dirty = false;
 				void this.reload(day);
@@ -1209,6 +1300,7 @@ export class PaperPlannerView extends ItemView {
 			this.active = { finish: () => finish("save") };
 			const box = row.getBoundingClientRect();
 			markdown.focus(point && { x: box.left + point.x, y: box.top + point.y });
+			this.revealEditing();
 			return;
 		}
 		host.remove();
@@ -1249,6 +1341,7 @@ export class PaperPlannerView extends ItemView {
 		input.focus();
 		input.setSelectionRange(initial.length, initial.length);
 		fit();
+		this.revealEditing();
 	}
 
 	private wireDrops(day: Day, body: HTMLElement): void {
@@ -1303,7 +1396,7 @@ export class PaperPlannerView extends ItemView {
 			"touchstart",
 			(e) => {
 				reset();
-				if (e.touches.length !== 1 || day.editing) return;
+				if (e.touches.length !== 1 || day.editing || (e.target as HTMLElement).closest("input, a, .pp-editor")) return;
 				this.touching = true;
 				x0 = e.touches[0].clientX;
 				y0 = e.touches[0].clientY;
@@ -1319,6 +1412,7 @@ export class PaperPlannerView extends ItemView {
 			"touchmove",
 			(e) => {
 				const t = e.touches[0];
+				if (!t) return;
 				if (!held) {
 					if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) window.clearTimeout(timer);
 					return;
@@ -1356,7 +1450,7 @@ export class PaperPlannerView extends ItemView {
 		ghost.style.top = `${box.top - root.top}px`;
 		this.contentEl.appendChild(ghost);
 		row.addClass("is-lifted");
-		const scroller = row.closest<HTMLElement>(".pp-grid");
+		const scroller = row.closest<HTMLElement>(".pp-grid, .pp-page.is-year");
 		let x = x0;
 		let y = y0;
 		let over: Day | null = null;
@@ -1454,7 +1548,7 @@ export class PaperPlannerView extends ItemView {
 		const source = this.days.find((d) => d.iso === from.iso);
 		if (source?.editing) return;
 		// A day that already has the entry (say, from a recurring rule) keeps just one.
-		this.write(to, (text) => ({ text: mergeEntries(text, [from.raw]), line: -1 }));
+		const { saved } = this.writeTracked(to, (text) => ({ text: mergeEntries(text, [from.raw]), line: -1 }));
 		this.renderDay(to);
 		if (source) {
 			this.write(source, deleteLine(from.line, from.raw));
@@ -1463,12 +1557,15 @@ export class PaperPlannerView extends ItemView {
 		}
 		const note = this.app.vault.getFileByPath(from.path);
 		if (!note) return;
-		void to.queue
-			.then(() => this.app.vault.process(note, (text) => deleteLine(from.line, from.raw)(text).text))
-			.catch((e) => {
-				console.error("Paper Planner: move failed", e);
-				new Notice("Paper Planner: the entry was copied but could not be removed from its old place.");
-			});
+		void saved.then((ok) => {
+			if (!ok) return;
+			return this.app.vault
+				.process(note, (text) => deleteLine(from.line, from.raw)(text).text)
+				.catch((e) => {
+					console.error("Paper Planner: move failed", e);
+					new Notice("Paper Planner: the entry was copied but could not be removed from its old place.");
+				});
+		});
 	}
 
 	/**
@@ -1512,6 +1609,15 @@ export class PaperPlannerView extends ItemView {
 		}
 		if (!day.editing) this.renderDay(day);
 	}
+}
+
+function scrollChildIntoView(scroller: HTMLElement, child: HTMLElement, pad: number): void {
+	const s = scroller.getBoundingClientRect();
+	const c = child.getBoundingClientRect();
+	const top = c.top - s.top;
+	const bottom = c.bottom - s.top;
+	if (top < pad) scroller.scrollTop += top - pad;
+	else if (bottom > s.height - pad) scroller.scrollTop += bottom - (s.height - pad);
 }
 
 function imageFiles(data: DataTransfer | null): File[] {

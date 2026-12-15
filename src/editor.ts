@@ -116,6 +116,7 @@ function editorClass(app: App): EmbeddedClass | null {
 						if (update.transactions.some(typedLineBreak)) {
 							const view = update.view;
 							queueMicrotask(() => {
+								if (!view.dom.isConnected) return;
 								const text = view.state.doc.toString();
 								const at = text.lastIndexOf("\n");
 								if (at >= 0) view.dispatch({ changes: { from: at, to: at + 1 } });

@@ -40,6 +40,8 @@ describe("quarters", () => {
 		expect(weekInQuarter(d("2027-01-04"), "monday")).toEqual({ quarter: { year: 2027, q: 1 }, week: 1, weeks: 12 });
 		// Sunday weeks: Sep 27 to Oct 3 2026 has three days in October.
 		expect(weekInQuarter(d("2026-09-27"), "sunday").quarter).toEqual({ year: 2026, q: 3 });
+		// Non-midnight Date still resolves the week number.
+		expect(weekInQuarter(new Date(2026, 11, 14, 15, 30), "monday")).toEqual({ quarter: { year: 2026, q: 4 }, week: 12, weeks: 14 });
 	});
 });
 
