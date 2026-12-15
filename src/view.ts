@@ -216,7 +216,11 @@ export class PaperPlannerView extends ItemView {
 			});
 		this.registerDomEvent(this.trackEl, "wheel", (e) => this.onWheel(e), { passive: false });
 		// Keep the current week in view when the pane is resized or first shown.
-		const resize = new ResizeObserver(() => this.center());
+		// A phone's keyboard shrinks the pane: keep the line being typed in view.
+		const resize = new ResizeObserver(() => {
+			this.center();
+			this.trackEl.querySelector(".pp-entry.is-editing")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+		});
 		resize.observe(this.trackEl);
 		this.register(() => resize.disconnect());
 		// Narrow panes have no room in the header for the week's focus: it
@@ -381,7 +385,7 @@ export class PaperPlannerView extends ItemView {
 
 	/** A year's page: its four quarters, each a card of goals backed by its quarter note. */
 	private buildYear(year: number): Pane {
-		const page = createDiv({ cls: "pp-page" });
+		const page = createDiv({ cls: "pp-page is-year" });
 		const grid = page.createDiv({ cls: "pp-year" });
 		const pane: Pane = {
 			kind: "year",
