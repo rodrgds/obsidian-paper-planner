@@ -714,7 +714,8 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	box-sizing: border-box;
 	padding: var(--size-4-4, 16px);
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	grid-template-rows: repeat(2, minmax(0, 1fr));
+	/* Never shorter than a quarter's card: they would overlap. */
+	grid-template-rows: repeat(2, minmax(auto, 1fr));
 	gap: var(--pp-gap);
 }
 
@@ -834,9 +835,11 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	color: var(--text-faint);
 }
 
-/* Phones: room at the bottom for the floating navigation bar. */
+/* Phones: room at the bottom for the floating navigation bar. Android's
+   Obsidian sets the bottom inset to the keyboard's height while it is open,
+   which would leave the quarters no room: a real inset is never that tall. */
 .is-mobile .paper-planner .pp-year {
-	padding: var(--size-4-2, 8px) var(--size-4-2, 8px) calc(64px + var(--safe-area-inset-bottom, 0px));
+	padding: var(--size-4-2, 8px) var(--size-4-2, 8px) calc(64px + min(var(--safe-area-inset-bottom, 0px), 48px));
 	gap: var(--size-4-2, 8px);
 }
 
