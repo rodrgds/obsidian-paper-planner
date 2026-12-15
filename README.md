@@ -14,9 +14,9 @@ A paper-style weekly planner for Obsidian, built on your daily notes.
 ## Features
 
 - **Your daily notes, as a week.** Each line of a day's note is one entry, so everything stays plain Markdown.
-- **Write in place, with Obsidian's editor.** Click anywhere in a line to edit it right there, with `[[links]]`, `#tags`, their suggestions and your hotkeys, the same as in a note. Enter for the next line, `[] ` for a task.
-- **Tasks.** Check them off in the planner; finished ones move to the bottom.
-- **Move things around.** Right-click an entry (long-press on a phone) to move it to another day or to next week, or delete it. Drag it (hold it, on a phone) to the left or right edge to carry it to the week before or after: the edge lights up, and the page turns as long as it rests there.
+- **Write straight on the page, with Obsidian's editor.** On desktop, each day and quarter card is a live Obsidian Live Preview editor on ruled paper, so clicking anywhere is instant and cut, paste, multi-line selection, undo, `[[links]]`, `#tags`, and hotkeys work just like in a note (`[] ` expands to a task). On mobile, tap a line to edit it in place.
+- **Tasks.** Check them off right in the planner; on mobile, finished tasks move to the bottom.
+- **Move things around.** On desktop, cut and paste across days or quarters like any note. On mobile, hold an entry to drag it to another day, or rest it at the left or right edge to carry it to the week or year before or after (or let go for its move/delete menu).
 - **Swipe between weeks**, and between years in the year view. Swipe sideways (or two-finger swipe on a trackpad), as far as you like. **Today** brings you back.
 - **Quarterly goals and a 12-week year**, with a year view of four quarters and each week's focus (see below).
 - **Recurring entries**, added up to 30 days ahead (see below).

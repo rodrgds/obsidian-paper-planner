@@ -14,7 +14,7 @@ import {
 	setIcon,
 } from "obsidian";
 import { dailyPath, dailySettings, editDailyNote, editNote } from "./dailyNotes";
-import { entryEditor, type Point, prepareEntryEditor } from "./editor";
+import { entryEditor, type NoteEditor, noteEditor, type Point, prepareEntryEditor } from "./editor";
 import { type Coast, startsNewSwipe } from "./swipe";
 import {
 	classify,
@@ -24,8 +24,10 @@ import {
 	type Entry,
 	expandShortcuts,
 	insertLine,
+	joinFrontmatter,
 	parseEntries,
 	replaceLine,
+	splitFrontmatter,
 	toggleTask,
 } from "./lines";
 import type PaperPlannerPlugin from "./main";
@@ -67,9 +69,18 @@ interface Day {
 	/** A quarter's score, progress bar and weeks. */
 	quarter: { of: Quarter; score: HTMLElement; bar: HTMLElement; weeks: HTMLElement } | null;
 	text: string;
+	/** Frontmatter prefix (with trailing newline) kept out of the desktop note editor. */
+	frontmatter: string;
+	/** Whether the card's initial disk read has completed (so Undo never clears initial text). */
+	loaded: boolean;
 	card: HTMLElement;
+	body: HTMLElement;
 	list: HTMLElement;
 	comp: Component | null;
+	/** Whole-card Live Preview editor on desktop (active pane only). */
+	note: NoteEditor | null;
+	saveTimer: number | null;
+	unsaved: boolean;
 	editing: boolean;
 	dirty: boolean;
 	timer: number | null;
@@ -278,7 +289,14 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(today, "click", () => this.showToday());
 		this.registerDomEvent(mode, "click", () => this.setMode(this.mode === "year" ? "week" : "year"));
 		this.registerDomEvent(root, "keydown", (e) => {
-			if (e.target instanceof HTMLInputElement || (e.target as HTMLElement).closest(".pp-editor") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (
+				e.target instanceof HTMLInputElement ||
+				(e.target as HTMLElement).closest(".pp-editor, .pp-note-editor") ||
+				e.ctrlKey ||
+				e.metaKey ||
+				e.shiftKey
+			)
+				return;
 			if (e.key === "ArrowLeft") move(-1);
 			else if (e.key === "ArrowRight") move(1);
 			else return;
@@ -444,9 +462,15 @@ export class PaperPlannerView extends ItemView {
 			pane,
 			quarter: { of: quarter, score, bar, weeks },
 			text: "",
+			frontmatter: "",
+			loaded: false,
 			card,
+			body,
 			list,
 			comp: null,
+			note: null,
+			saveTimer: null,
+			unsaved: false,
 			editing: false,
 			dirty: false,
 			timer: null,
@@ -455,6 +479,9 @@ export class PaperPlannerView extends ItemView {
 		filler.addEventListener("click", () => {
 			this.finishActive();
 			this.startNew(day, null);
+		});
+		body.addEventListener("click", (e) => {
+			if (day.note && !(e.target as HTMLElement).closest(".cm-editor")) day.note.focusEnd();
 		});
 		this.wireDrops(day, body);
 		return day;
@@ -683,6 +710,7 @@ export class PaperPlannerView extends ItemView {
 		this.days = this.panes.flatMap((pane) => pane.days);
 		this.page = this.panes[1].start;
 		this.center();
+		this.syncActiveEditors();
 		if (this.mode === "year") {
 			this.year = this.page.getFullYear();
 			this.weekTitleEl.setText(String(this.year));
@@ -699,6 +727,108 @@ export class PaperPlannerView extends ItemView {
 			this.weekTitleEl.createSpan({ cls: "pp-title-year", text: single[2] });
 		} else this.weekTitleEl.setText(label);
 		void this.plugin.fillRecurring(false);
+	}
+
+	/** Desktop uses one full Live Preview editor per card; mobile keeps per-line tap + hold-to-drag. */
+	private isNoteMode(): boolean {
+		return !Platform.isMobile && !this.containerEl.ownerDocument.body.classList.contains("is-mobile");
+	}
+
+	/** Mount full-card editors on the visible pane only, keeping offscreen neighbours lightweight. */
+	private syncActiveEditors(): void {
+		if (!this.isNoteMode()) return;
+		for (const pane of [this.panes[0], this.panes[2]]) {
+			if (!pane) continue;
+			for (const day of pane.days) {
+				if (day.note) {
+					this.unmountNote(day);
+					this.renderDay(day);
+				}
+			}
+		}
+		const active = this.panes[1];
+		if (!active) return;
+		for (const day of active.days) {
+			if (!day.note) this.mountNote(day);
+		}
+	}
+
+	private mountNote(day: Day): void {
+		const { frontmatter, body } = splitFrontmatter(day.text);
+		day.frontmatter = frontmatter;
+		const host = day.body.createDiv({ cls: "pp-note-editor" });
+		const ed = noteEditor(this.app, this, host, this.app.vault.getFileByPath(day.path), body, {
+			change: (value) => {
+				host.toggleClass("is-empty", value.trim() === "");
+				day.text = joinFrontmatter(day.frontmatter, value);
+				day.unsaved = true;
+				if (day.quarter) this.drawScore(day);
+				this.drawBand(day.pane);
+				if (day.saveTimer !== null) window.clearTimeout(day.saveTimer);
+				day.saveTimer = window.setTimeout(() => this.flushNote(day), 400);
+			},
+			focus: () => {
+				host.addClass("is-focused");
+				day.card.addClass("is-focused");
+			},
+			blur: (value) => {
+				host.removeClass("is-focused");
+				day.card.removeClass("is-focused");
+				if (day.unsaved) {
+					day.text = joinFrontmatter(day.frontmatter, value);
+					this.flushNote(day);
+				}
+			},
+			escape: () => {
+				this.flushNote(day);
+			},
+		});
+		if (!ed) {
+			host.remove();
+			return;
+		}
+		day.comp?.unload();
+		day.comp = null;
+		day.list.empty();
+		day.note = ed;
+		day.card.addClass("has-note-editor");
+		host.toggleClass("is-empty", body.trim() === "");
+	}
+
+	private unmountNote(day: Day): void {
+		this.flushNote(day);
+		if (day.note) {
+			day.note.destroy();
+			day.note = null;
+		}
+		day.body.querySelector(".pp-note-editor")?.remove();
+		day.card.removeClass("has-note-editor", "is-focused");
+	}
+
+	private flushNote(day: Day): void {
+		if (day.saveTimer !== null) {
+			window.clearTimeout(day.saveTimer);
+			day.saveTimer = null;
+		}
+		if (!day.unsaved) return;
+		day.unsaved = false;
+		const nextText = day.text;
+		const hadFile = this.app.vault.getFileByPath(day.path) !== null;
+		if (!nextText.trim() && !hadFile) return;
+		day.queue = day.queue
+			.then(() =>
+				day.edit(() => nextText).then(() => {
+					if (!hadFile) day.note?.setFile(this.app.vault.getFileByPath(day.path));
+					if (day.dirty) {
+						day.dirty = false;
+						void this.reload(day);
+					}
+				}),
+			)
+			.catch((e) => {
+				console.error("Paper Planner: write failed", e);
+				new Notice("Paper Planner: could not save the change.");
+			});
 	}
 
 	/** Show the current week, the middle of the strip. */
@@ -763,9 +893,12 @@ export class PaperPlannerView extends ItemView {
 		scrollChildIntoView(page, row, pad);
 	}
 
-	/** Save the entry being edited, if any. */
+	/** Save the entry or note card being edited, if any. */
 	private finishActive(): void {
 		this.active?.finish();
+		for (const day of this.days) {
+			if (day.unsaved) this.flushNote(day);
+		}
 	}
 
 	/**
@@ -775,8 +908,9 @@ export class PaperPlannerView extends ItemView {
 	 */
 	private afterSave(day: Day, entry: Entry, action: (entry: Entry, row: HTMLElement) => void): void {
 		if (!this.active) {
+			if (day.unsaved) this.flushNote(day);
 			const row = day.list.querySelector<HTMLElement>(`[data-line="${entry.line}"]`);
-			if (row) action(entry, row);
+			if (row || day.note) action(entry, row ?? day.list);
 			return;
 		}
 		this.finishActive();
@@ -785,7 +919,7 @@ export class PaperPlannerView extends ItemView {
 			if (e.raw === entry.raw && (!found || Math.abs(e.line - entry.line) < Math.abs(found.line - entry.line))) found = e;
 		}
 		const row = found && day.list.querySelector<HTMLElement>(`[data-line="${found.line}"]`);
-		if (found && row) action(found, row);
+		if (found && (row || day.note)) action(found, row ?? day.list);
 	}
 
 	/**
@@ -818,6 +952,7 @@ export class PaperPlannerView extends ItemView {
 
 	private dropPane(pane: Pane): void {
 		for (const day of pane.days) {
+			this.unmountNote(day);
 			day.comp?.unload();
 			if (day.timer !== null) window.clearTimeout(day.timer);
 		}
@@ -866,9 +1001,15 @@ export class PaperPlannerView extends ItemView {
 				pane,
 				quarter: null,
 				text: "",
+				frontmatter: "",
+				loaded: false,
 				card,
+				body,
 				list,
 				comp: null,
+				note: null,
+				saveTimer: null,
+				unsaved: false,
 				editing: false,
 				dirty: false,
 				timer: null,
@@ -877,6 +1018,9 @@ export class PaperPlannerView extends ItemView {
 			filler.addEventListener("click", () => {
 				this.finishActive();
 				this.startNew(day, null);
+			});
+			body.addEventListener("click", (e) => {
+				if (day.note && !(e.target as HTMLElement).closest(".cm-editor")) day.note.focusEnd();
 			});
 			this.wireDrops(day, body);
 			return day;
@@ -1082,20 +1226,32 @@ export class PaperPlannerView extends ItemView {
 
 	/** Read the day's note from disk and re-render it, unless it is being edited. */
 	private async reload(day: Day): Promise<void> {
-		if (day.editing) {
+		if (day.editing || day.unsaved) {
 			day.dirty = true;
 			return;
 		}
 		await day.queue;
 		const file = this.app.vault.getFileByPath(day.path);
 		const text = file ? await this.app.vault.cachedRead(file) : "";
-		if (!this.days.includes(day) || day.editing) return;
-		if (text === day.text && day.comp) return;
+		if (!this.days.includes(day) || day.editing || day.unsaved) return;
+		const firstLoad = !day.loaded;
+		day.loaded = true;
+		day.note?.setFile(file);
+		if (text === day.text && (day.comp || day.note) && !firstLoad) return;
 		day.text = text;
-		this.renderDay(day);
+		this.renderDay(day, firstLoad);
 	}
 
-	private renderDay(day: Day): void {
+	private renderDay(day: Day, clearHistory = false): void {
+		if (day.note) {
+			const { frontmatter, body } = splitFrontmatter(day.text);
+			day.frontmatter = frontmatter;
+			day.note.setValue(body, clearHistory);
+			day.body.querySelector(".pp-note-editor")?.toggleClass("is-empty", body.trim() === "");
+			if (day.quarter) this.drawScore(day);
+			this.drawBand(day.pane);
+			return;
+		}
 		day.comp?.unload();
 		const comp = new Component();
 		comp.load();
@@ -1346,6 +1502,7 @@ export class PaperPlannerView extends ItemView {
 
 	private wireDrops(day: Day, body: HTMLElement): void {
 		body.addEventListener("paste", (e) => {
+			if (day.note && (e.target as HTMLElement | null)?.closest(".pp-note-editor")) return;
 			const files = imageFiles(e.clipboardData);
 			if (files.length === 0) return;
 			e.preventDefault();
@@ -1353,7 +1510,7 @@ export class PaperPlannerView extends ItemView {
 		});
 		body.addEventListener("dragover", (e) => {
 			const types = e.dataTransfer?.types ?? [];
-			if (types.includes(ENTRY_MIME) || types.includes("Files")) {
+			if (types.includes(ENTRY_MIME) || (!day.note && types.includes("Files"))) {
 				e.preventDefault();
 				day.card.addClass("is-drop-target");
 			}
@@ -1367,6 +1524,7 @@ export class PaperPlannerView extends ItemView {
 				this.moveEntry(JSON.parse(payload) as DragPayload, day);
 				return;
 			}
+			if (day.note && (e.target as HTMLElement | null)?.closest(".cm-editor")) return;
 			const files = imageFiles(e.dataTransfer);
 			if (files.length === 0) return;
 			e.preventDefault();

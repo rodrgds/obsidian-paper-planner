@@ -196,7 +196,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 /* Smaller inline text (tag pills, code) takes a full ruled line. A wrapped line
    holding only a tag otherwise shrinks to the tag's height in a popout window,
    which Obsidian opens in quirks mode, and every line below drifts. */
-.paper-planner :is(.pp-text, .pp-markdown .cm-line) :is(a.tag, code, .cm-hashtag, .cm-inline-code) {
+.paper-planner :is(.pp-text, .pp-markdown .cm-line, .pp-note-editor .cm-line) :is(a.tag, code, .cm-hashtag, .cm-inline-code) {
 	line-height: var(--pp-line);
 	vertical-align: top;
 }
@@ -258,14 +258,86 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	color: var(--text-normal);
 }
 
-/* Obsidian's editor in an entry: on the ruled lines, without a note's margins,
-   in the planner's text size (sidebars shrink a note's), and without the top
-   padding phones give a note for its floating header. */
-.paper-planner .pp-editor.pp-markdown .markdown-source-view.mod-cm6 {
+/* Obsidian's editor in an entry (mobile) or whole card (desktop): on the ruled
+   lines, without a note's margins, in the planner's text size, and without the
+   top padding phones give a note for its floating header. */
+.paper-planner .pp-day.has-note-editor .pp-list,
+.paper-planner .pp-day.has-note-editor .pp-filler {
+	display: none;
+}
+
+.paper-planner .pp-note-editor {
+	position: relative;
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+	min-width: 0;
+	background: transparent;
+}
+
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	background: transparent;
+}
+
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-editor {
+	flex: 1;
+	width: 100%;
+}
+
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-scroller,
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-sizer,
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-contentContainer {
+	width: 100% !important;
+	max-width: none !important;
+	min-width: 0 !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	min-height: 100%;
+}
+
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-content {
+	flex: 1 1 auto !important;
+	width: 100% !important;
+	min-width: 0 !important;
+	padding: 0 !important;
+	min-height: 100%;
+}
+
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-activeLine {
+	background: transparent;
+}
+
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .cm-line :is(.cm-header-1, .cm-header-2, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6),
+.paper-planner .pp-note-editor .markdown-source-view.mod-cm6 .HyperMD-header {
+	font-size: inherit !important;
+	line-height: var(--pp-line) !important;
+}
+
+.paper-planner .pp-note-editor img {
+	max-height: calc(var(--pp-line) * var(--pp-image-lines, 3) - 6px);
+	max-width: 100%;
+	border-radius: var(--radius-s, 4px);
+}
+
+.paper-planner .pp-quarter .pp-note-editor.is-empty:not(.is-focused)::before {
+	content: "Add a goal";
+	position: absolute;
+	top: 0;
+	left: 0;
+	color: var(--text-faint);
+	pointer-events: none;
+}
+
+.paper-planner :is(.pp-editor.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 {
 	font-size: inherit;
 }
 
-.paper-planner .pp-editor.pp-markdown .markdown-source-view.mod-cm6 .cm-scroller {
+.paper-planner :is(.pp-editor.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .cm-scroller {
 	padding: 0 !important;
 }
 
@@ -274,8 +346,8 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	background: var(--background-modifier-hover);
 }
 
-.paper-planner .pp-markdown .cm-editor,
-.paper-planner .pp-markdown .cm-scroller {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .cm-editor,
+.paper-planner :is(.pp-markdown, .pp-note-editor) .cm-scroller {
 	background: transparent;
 	padding: 0;
 	overflow: visible;
@@ -283,7 +355,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	line-height: var(--pp-line);
 }
 
-.paper-planner .pp-markdown .cm-content {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .cm-content {
 	padding: 0;
 	min-height: var(--pp-line);
 }
@@ -291,19 +363,20 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 /* Obsidian pads list lines and hangs them from an inline indent; an entry's
    text sits exactly where it does when not editing, so a click lands on the
    same character. */
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-content > .cm-line {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .cm-content > .cm-line {
 	padding-top: 0;
 	padding-bottom: 0;
 	line-height: var(--pp-line);
+	min-height: var(--pp-line);
 }
 
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-content > .HyperMD-task-line {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .cm-content > .HyperMD-task-line {
 	padding-inline-start: calc(var(--pp-check) + var(--size-4-2, 8px)) !important;
 	text-indent: calc(-1 * (var(--pp-check) + var(--size-4-2, 8px))) !important;
 }
 
 /* A bullet takes the checkbox's column, its dot centred, as when not editing. */
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .cm-formatting-list-ul {
 	display: inline-block;
 	width: calc(var(--pp-check) + var(--size-4-2, 8px));
 	padding: 0;
@@ -311,25 +384,25 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	vertical-align: top;
 }
 
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet {
 	display: inline-block;
 	width: var(--pp-check);
 	height: var(--pp-line);
 	vertical-align: top;
 }
 
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet::after {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .cm-formatting-list-ul .list-bullet::after {
 	top: 50%;
 	left: 50%;
 	transform: translate(-50%, -50%);
 }
 
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .task-list-label {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .task-list-label {
 	margin: 0;
 }
 
 /* The space after "[ ]" stays in the text, about 0.25em wide. */
-.paper-planner .pp-markdown .markdown-source-view.mod-cm6 .task-list-label .task-list-item-checkbox {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .markdown-source-view.mod-cm6 .task-list-label .task-list-item-checkbox {
 	top: 0;
 	width: var(--pp-check);
 	height: var(--pp-check);
@@ -337,7 +410,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	vertical-align: top;
 }
 
-.paper-planner .pp-markdown .cm-gutters {
+.paper-planner :is(.pp-markdown, .pp-note-editor) .cm-gutters {
 	display: none;
 }
 

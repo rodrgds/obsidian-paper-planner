@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { classify, deleteLine, displayOrder, expandShortcuts, insertLine, parseEntries, replaceLine, toggleTask } from "../src/lines";
+import {
+	classify,
+	deleteLine,
+	displayOrder,
+	expandShortcuts,
+	insertLine,
+	joinFrontmatter,
+	parseEntries,
+	replaceLine,
+	splitFrontmatter,
+	toggleTask,
+} from "../src/lines";
 
 const note = "---\ntags: [daily]\n---\n- [ ] Gym\n\nCall mom\n";
 
@@ -71,5 +82,24 @@ describe("displayOrder", () => {
 
 	test("keeps note order when turned off", () => {
 		expect(raws(displayOrder(entries, false))).toEqual(raws(entries));
+	});
+});
+
+describe("frontmatter split and join", () => {
+	test("preserves frontmatter separately from editor body", () => {
+		const split = splitFrontmatter(note);
+		expect(split).toEqual({
+			frontmatter: "---\ntags: [daily]\n---\n",
+			body: "- [ ] Gym\n\nCall mom",
+		});
+		expect(joinFrontmatter(split.frontmatter, split.body)).toBe(note);
+		expect(joinFrontmatter(split.frontmatter, "")).toBe("---\ntags: [daily]\n---\n");
+	});
+
+	test("handles notes without frontmatter and empty notes", () => {
+		expect(splitFrontmatter("")).toEqual({ frontmatter: "", body: "" });
+		expect(splitFrontmatter("- [ ] One\n- [ ] Two\n")).toEqual({ frontmatter: "", body: "- [ ] One\n- [ ] Two" });
+		expect(joinFrontmatter("", "- [ ] One")).toBe("- [ ] One\n");
+		expect(joinFrontmatter("", "")).toBe("");
 	});
 });

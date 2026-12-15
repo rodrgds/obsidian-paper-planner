@@ -34,6 +34,25 @@ export function bodyStart(lines: string[]): number {
 	return 0;
 }
 
+/** Split a note into its frontmatter prefix (including trailing newline, or "") and body text. */
+export function splitFrontmatter(text: string): { frontmatter: string; body: string } {
+	const normalized = text.replace(/\r\n/g, "\n");
+	const lines = normalized.split("\n");
+	const start = bodyStart(lines);
+	if (start === 0) return { frontmatter: "", body: normalized.replace(/\n$/, "") };
+	return {
+		frontmatter: `${lines.slice(0, start).join("\n")}\n`,
+		body: lines.slice(start).join("\n").replace(/\n$/, ""),
+	};
+}
+
+/** Rejoin frontmatter and editor body into file text. */
+export function joinFrontmatter(frontmatter: string, body: string): string {
+	const clean = body.replace(/\r\n/g, "\n");
+	const withNewline = clean ? `${clean}\n` : "";
+	return frontmatter ? frontmatter + withNewline : withNewline;
+}
+
 export function parseEntries(text: string): Entry[] {
 	const lines = text.split("\n");
 	const out: Entry[] = [];
