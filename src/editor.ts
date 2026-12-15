@@ -48,6 +48,8 @@ export interface NoteEditor {
 	getValue(): string;
 	setValue(text: string, clearHistory?: boolean): void;
 	focusEnd(): void;
+	/** Focus a fresh line at the bottom of the note (without marking dirty until typed). */
+	focusBottom(): void;
 	hasFocus(): boolean;
 	setFile(file: TFile | null): void;
 	destroy(): void;
@@ -325,6 +327,30 @@ export function noteEditor(
 		focusEnd() {
 			const end = cm.state.doc.length;
 			cm.dispatch({ selection: { anchor: end } });
+			cm.focus();
+		},
+		focusBottom() {
+			const doc = cm.state.doc;
+			if (doc.length === 0) {
+				cm.dispatch({ selection: { anchor: 0 } });
+				cm.focus();
+				return;
+			}
+			const last = doc.line(doc.lines);
+			if (last.text.trim() === "") {
+				cm.dispatch({ selection: { anchor: doc.length } });
+				cm.focus();
+				return;
+			}
+			embedded.setting = true;
+			try {
+				cm.dispatch({
+					changes: { from: doc.length, insert: "\n" },
+					selection: { anchor: doc.length + 1 },
+				});
+			} finally {
+				embedded.setting = false;
+			}
 			cm.focus();
 		},
 		hasFocus: () => cm.hasFocus,

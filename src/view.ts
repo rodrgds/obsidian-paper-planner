@@ -480,9 +480,7 @@ export class PaperPlannerView extends ItemView {
 			this.finishActive();
 			this.startNew(day, null);
 		});
-		body.addEventListener("click", (e) => {
-			if (day.note && !(e.target as HTMLElement).closest(".cm-editor")) day.note.focusEnd();
-		});
+		this.wireNoteBodyClick(day, body);
 		this.wireDrops(day, body);
 		return day;
 	}
@@ -774,8 +772,13 @@ export class PaperPlannerView extends ItemView {
 			blur: (value) => {
 				host.removeClass("is-focused");
 				day.card.removeClass("is-focused");
-				if (day.unsaved) {
-					day.text = joinFrontmatter(day.frontmatter, value);
+				const trimmed = value.replace(/[ \t]*(?:\n[ \t]*)+$/, "");
+				if (trimmed !== value) day.note?.setValue(trimmed);
+				host.toggleClass("is-empty", trimmed.trim() === "");
+				const next = joinFrontmatter(day.frontmatter, trimmed);
+				if (day.unsaved || next !== day.text) {
+					day.text = next;
+					day.unsaved = true;
 					this.flushNote(day);
 				}
 			},
@@ -1019,9 +1022,7 @@ export class PaperPlannerView extends ItemView {
 				this.finishActive();
 				this.startNew(day, null);
 			});
-			body.addEventListener("click", (e) => {
-				if (day.note && !(e.target as HTMLElement).closest(".cm-editor")) day.note.focusEnd();
-			});
+			this.wireNoteBodyClick(day, body);
 			this.wireDrops(day, body);
 			return day;
 		});
@@ -1498,6 +1499,29 @@ export class PaperPlannerView extends ItemView {
 		input.setSelectionRange(initial.length, initial.length);
 		fit();
 		this.revealEditing();
+	}
+
+	/** Clicking empty paper below the last line starts a new line at the bottom of the card. */
+	private wireNoteBodyClick(day: Day, body: HTMLElement): void {
+		let downX = 0;
+		let downY = 0;
+		body.addEventListener("mousedown", (e) => {
+			downX = e.clientX;
+			downY = e.clientY;
+		});
+		body.addEventListener("click", (e) => {
+			if (!day.note || e.button !== 0) return;
+			if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
+			if ((e.target as HTMLElement | null)?.closest("a, input, button, img")) return;
+			if (!day.note.cm.state.selection.main.empty) return;
+			const lines = day.note.cm.contentDOM.querySelectorAll<HTMLElement>(".cm-line");
+			const last = lines[lines.length - 1];
+			if (!last || e.clientY > last.getBoundingClientRect().bottom) {
+				day.note.focusBottom();
+				return;
+			}
+			if (!(e.target as HTMLElement | null)?.closest(".cm-editor")) day.note.focusEnd();
+		});
 	}
 
 	private wireDrops(day: Day, body: HTMLElement): void {
