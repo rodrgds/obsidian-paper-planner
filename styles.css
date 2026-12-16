@@ -1,3 +1,4 @@
+.workspace-leaf-content.pp-view > .view-content.paper-planner,
 .paper-planner {
 	--pp-line: calc(var(--font-text-size, 16px) * 1.75);
 	--pp-check: 14px;
@@ -141,7 +142,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	flex: 1;
 	min-height: 0;
 	box-sizing: border-box;
-	padding: var(--size-4-4, 16px);
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -854,7 +855,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	flex: 1 0 0;
 	min-height: var(--pp-year-height, 28em);
 	box-sizing: border-box;
-	padding: var(--size-4-4, 16px);
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	/* Never shorter than a quarter's card: they would overlap. */
 	grid-template-rows: repeat(2, minmax(auto, 1fr));
