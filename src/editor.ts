@@ -170,6 +170,41 @@ function editorClass(app: App): EmbeddedClass | null {
 
 const SHORTCUT = /^\[ ?\] /;
 
+/** Move the active line (or selected lines) up or down by one line, keeping selection intact. */
+function moveLines(view: EditorView, dir: -1 | 1): boolean {
+	const { state } = view;
+	const { doc, selection } = state;
+	const sel = selection.main;
+	const fromLine = doc.lineAt(sel.from);
+	// Selecting through a line's trailing newline puts sel.to at column 0 of the next line.
+	const endPos = sel.to > sel.from && sel.to === doc.lineAt(sel.to).from ? sel.to - 1 : sel.to;
+	const toLine = doc.lineAt(endPos);
+	if (dir < 0) {
+		if (fromLine.number === 1) return true;
+		const prev = doc.line(fromLine.number - 1);
+		const block = doc.sliceString(fromLine.from, toLine.to);
+		const delta = -(prev.text.length + 1);
+		view.dispatch({
+			changes: { from: prev.from, to: toLine.to, insert: `${block}\n${prev.text}` },
+			selection: { anchor: sel.anchor + delta, head: sel.head + delta },
+			scrollIntoView: true,
+			userEvent: "move.line",
+		});
+		return true;
+	}
+	if (toLine.number === doc.lines) return true;
+	const next = doc.line(toLine.number + 1);
+	const block = doc.sliceString(fromLine.from, toLine.to);
+	const delta = next.text.length + 1;
+	view.dispatch({
+		changes: { from: fromLine.from, to: next.to, insert: `${next.text}\n${block}` },
+		selection: { anchor: sel.anchor + delta, head: sel.head + delta },
+		scrollIntoView: true,
+		userEvent: "move.line",
+	});
+	return true;
+}
+
 function noteEditorClass(app: App): EmbeddedClass | null {
 	if (noteClass !== undefined) return noteClass;
 	const Base = baseEditorClass(app);
@@ -181,6 +216,12 @@ function noteEditorClass(app: App): EmbeddedClass | null {
 			const on = () => this.noteHandlers;
 			return [
 				...super.buildLocalExtensions(),
+				Prec.highest(
+					keymap.of([
+						{ key: "Alt-ArrowUp", run: (view) => moveLines(view, -1) },
+						{ key: "Alt-ArrowDown", run: (view) => moveLines(view, 1) },
+					]),
+				),
 				keymap.of([
 					{
 						key: "Escape",

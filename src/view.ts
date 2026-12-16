@@ -687,8 +687,13 @@ export class PaperPlannerView extends ItemView {
 		window.clearTimeout(swipe.timer);
 		swipe.timer = window.setTimeout(() => this.endSwipe(), 150);
 		if (swipe.done) {
-			// Its momentum, or the next swipe already.
-			if (!startsNewSwipe(swipe.coast, e.deltaX, performance.now())) return;
+			const now = performance.now();
+			const reversed = Math.sign(e.deltaX) !== swipe.coast.dir && Math.abs(e.deltaX) >= 8;
+			const freshSame = now - swipe.coast.at >= 280 && Math.abs(e.deltaX) >= 24 && startsNewSwipe(swipe.coast, e.deltaX, now);
+			if (!reversed && !freshSame) {
+				if (now - swipe.coast.at >= 120) swipe.coast.low = Math.min(swipe.coast.low, Math.abs(e.deltaX));
+				return;
+			}
 			swipe.active = false;
 			swipe.done = false;
 		}
@@ -699,9 +704,9 @@ export class PaperPlannerView extends ItemView {
 			swipe.dx = 0;
 			this.trackEl.addClass("is-swiping");
 		}
-		swipe.dx = Math.max(-width, Math.min(width, swipe.dx + e.deltaX * 1.35));
+		swipe.dx = Math.max(-width, Math.min(width, swipe.dx + e.deltaX));
 		this.trackEl.scrollLeft = width + swipe.dx;
-		if (Math.abs(swipe.dx) > Math.min(width / 7, 90)) {
+		if (Math.abs(swipe.dx) > Math.min(width / 5, 130)) {
 			swipe.done = true;
 			swipe.coast = { dir: Math.sign(swipe.dx), at: performance.now(), low: Math.abs(e.deltaX) };
 			this.slide(swipe.dx > 0 ? 1 : -1);
@@ -744,7 +749,13 @@ export class PaperPlannerView extends ItemView {
 		}
 		e.preventDefault();
 		if (vs.done) {
-			if (!startsNewSwipe(vs.coast, e.deltaY, performance.now())) return;
+			const now = performance.now();
+			const reversed = Math.sign(e.deltaY) !== vs.coast.dir && Math.abs(e.deltaY) >= 8;
+			const freshSame = now - vs.coast.at >= 280 && Math.abs(e.deltaY) >= 24 && startsNewSwipe(vs.coast, e.deltaY, now);
+			if (!reversed && !freshSame) {
+				if (now - vs.coast.at >= 120) vs.coast.low = Math.min(vs.coast.low, Math.abs(e.deltaY));
+				return;
+			}
 			vs.active = false;
 			vs.done = false;
 		}
@@ -850,6 +861,8 @@ export class PaperPlannerView extends ItemView {
 	 */
 	private settle(): void {
 		this.settleTimer = null;
+		// Never let intermediate scrollend events settle while rAF is gliding.
+		if (this.slideRaf) return;
 		const width = this.trackEl.clientWidth;
 		const x = this.trackEl.scrollLeft;
 		const index = width ? Math.round(x / width) : 1;
