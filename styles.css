@@ -910,8 +910,8 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	height: 13px;
 }
 
-/* Day (Dashboard) page: optional radar strip atop today's scratchpad and
-   the current quarter's goals. */
+/* Day (Dashboard) page: full-height editable daily scratchpad on the left,
+   optional Radar strip stacked above the current quarter's goals on the right. */
 .paper-planner .pp-dashboard {
 	display: grid;
 	flex: 1 0 0;
@@ -919,7 +919,7 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	box-sizing: border-box;
 	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
 	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
 	gap: var(--pp-gap);
 }
 
@@ -927,12 +927,16 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	grid-template-columns: minmax(0, 1fr);
 }
 
+.paper-planner .pp-dashboard.is-solo > .pp-dash-side {
+	display: none;
+}
+
 .paper-planner .pp-radar {
-	grid-column: 1 / -1;
+	flex: none;
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	padding: 6px var(--size-4-3, 12px);
+	padding: 8px var(--size-4-3, 12px);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m, 8px);
 	background: var(--background-primary);

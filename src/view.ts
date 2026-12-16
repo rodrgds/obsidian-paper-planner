@@ -499,13 +499,23 @@ export class PaperPlannerView extends ItemView {
 		return this.buildPane(start);
 	}
 
-	/** A day's dashboard page: optional worry-about radar strip over today's scratchpad and quarter goals. */
+	/** A day's dashboard page: full-height editable daily scratchpad beside Radar + current quarter goals. */
 	private buildDashboard(date: Date): Pane {
 		const page = createDiv({ cls: "pp-page is-day" });
 		const grid = page.createDiv({ cls: "pp-dashboard" });
-		const radar = grid.createDiv({ cls: "pp-radar is-empty" });
 		const todayIso = isoDate(new Date());
 		const q = quarterOf(date);
+		const dayCard = this.buildDay(
+			// Pane reference attached below.
+			null as unknown as Pane,
+			grid,
+			date,
+			todayIso,
+			1,
+		);
+		dayCard.card.addClass("pp-dash-today");
+		const side = grid.createDiv({ cls: "pp-dash-side" });
+		const radar = side.createDiv({ cls: "pp-radar is-empty" });
 		const pane: Pane = {
 			kind: "day",
 			start: startOfDay(date),
@@ -518,16 +528,12 @@ export class PaperPlannerView extends ItemView {
 			radar,
 			days: [],
 		};
-		const dayCard = this.buildDay(pane, grid, date, todayIso, 1);
-		dayCard.card.addClass("pp-dash-today");
+		dayCard.pane = pane;
 		const cards: Day[] = [dayCard];
 		if (this.plugin.settings.quarters) {
-			const side = grid.createDiv({ cls: "pp-dash-side" });
 			const qCard = this.buildQuarter(pane, q, quarterOf(new Date()), side);
 			void this.drawWeeks(qCard);
 			cards.push(qCard);
-		} else {
-			grid.addClass("is-solo");
 		}
 		pane.days = cards;
 		this.drawRadarForPane(pane);
@@ -733,9 +739,11 @@ export class PaperPlannerView extends ItemView {
 
 		if (!items.length && !showUnfinished && !showStale) {
 			el.addClass("is-empty");
+			pane.grid.toggleClass("is-solo", !this.plugin.settings.quarters);
 			return;
 		}
 		el.removeClass("is-empty");
+		pane.grid.removeClass("is-solo");
 
 		const limit = this.radarExpanded ? items.length : 5;
 		for (const item of items.slice(0, limit)) {
@@ -1123,10 +1131,10 @@ export class PaperPlannerView extends ItemView {
 
 	private adjacentMode(dir: 1 | -1): Mode | null {
 		const ladder = this.modeLadder();
+		if (ladder.length < 2) return null;
 		const idx = ladder.indexOf(this.mode);
 		if (idx < 0) return null;
-		const next = idx + dir;
-		return next >= 0 && next < ladder.length ? ladder[next] : null;
+		return ladder[(idx + dir + ladder.length) % ladder.length];
 	}
 
 	private onVerticalWheel(e: WheelEvent): void {
