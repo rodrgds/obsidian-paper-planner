@@ -1,4 +1,4 @@
-import { debounce, type Events, Notice, Platform, Plugin, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
+import { debounce, type Events, Notice, Platform, Plugin, type TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 import { dailyPath, editDailyNote } from "./dailyNotes";
 import { recurringHighlight } from "./highlight";
 import { mergeEntries, parseRecurring, planFill, removeEntries } from "./recurring";
@@ -23,6 +23,8 @@ export default class PaperPlannerPlugin extends Plugin {
 	private fillingEmpty = false;
 	/** Guard while collapsing a duplicate planner tab back into the existing one. */
 	private deduping = false;
+	/** Set during plugin unload so workspace teardown detaches normally. */
+	private unloading = false;
 	/** The single open Paper Planner leaf, so opening it again focuses this one. */
 	private primaryLeaf: WorkspaceLeaf | null = null;
 	/** When the recurring note was last typed in on this device. */
@@ -30,6 +32,8 @@ export default class PaperPlannerPlugin extends Plugin {
 
 	async onload(): Promise<void> {
 		await this.readData();
+		document.body.classList.toggle("pp-default-home", this.settings.defaultWhenEmpty);
+		this.patchLastLeafDetach();
 
 		this.registerView(VIEW_TYPE, (leaf) => new PaperPlannerView(leaf, this));
 		// Opening a .planner file shows the planner, so it can be pinned like a
@@ -130,9 +134,59 @@ export default class PaperPlannerPlugin extends Plugin {
 	}
 
 	onunload(): void {
+		this.unloading = true;
+		document.body.classList.remove("pp-default-home");
 		for (const el of document.querySelectorAll(".workspace-tabs.pp-home-tabs")) {
 			el.classList.remove("pp-home-tabs");
 		}
+	}
+
+	/**
+	 * Intercept closing the final root tab (Cmd/Ctrl+W, tab close button, or
+	 * Close all tabs) so it transitions straight to Paper Planner without ever
+	 * flashing Obsidian's empty view.
+	 */
+	private patchLastLeafDetach(): void {
+		const proto = WorkspaceLeaf.prototype as unknown as { detach: (this: WorkspaceLeaf) => void };
+		const original = proto.detach;
+		const plugin = this;
+		const wrapped = function (this: WorkspaceLeaf): void {
+			if (plugin.interceptLastDetach(this)) return;
+			return original.call(this);
+		};
+		proto.detach = wrapped;
+		this.register(() => {
+			if (proto.detach === wrapped) proto.detach = original;
+		});
+	}
+
+	private interceptLastDetach(leaf: WorkspaceLeaf): boolean {
+		if (this.unloading || !this.settings.defaultWhenEmpty || !this.app.workspace.layoutReady) return false;
+		const rootLeaves: WorkspaceLeaf[] = [];
+		this.app.workspace.iterateRootLeaves((item) => {
+			rootLeaves.push(item);
+		});
+		if (rootLeaves.length !== 1 || rootLeaves[0] !== leaf) return false;
+		if (this.leafType(leaf) === VIEW_TYPE) {
+			this.primaryLeaf = leaf;
+			this.syncSoleTabClasses();
+			return true;
+		}
+		if (this.fillingEmpty) return true;
+		this.fillingEmpty = true;
+		if (this.settings.hideSoleTab && !Platform.isMobile && !document.body.classList.contains("is-mobile")) {
+			(leaf as unknown as { containerEl?: HTMLElement }).containerEl
+				?.closest<HTMLElement>(".workspace-tabs")
+				?.classList.add("pp-home-tabs");
+		}
+		void leaf
+			.setViewState({ type: VIEW_TYPE, active: true })
+			.finally(() => {
+				this.fillingEmpty = false;
+				this.primaryLeaf = leaf;
+				this.syncSoleTabClasses();
+			});
+		return true;
 	}
 
 	/**
@@ -192,6 +246,7 @@ export default class PaperPlannerPlugin extends Plugin {
 	}
 
 	private syncHomeState(): void {
+		document.body.classList.toggle("pp-default-home", this.settings.defaultWhenEmpty);
 		const plannerLeaves = this.plannerLeaves();
 		if (plannerLeaves.length > 1) {
 			void this.dedupePlannerLeaves();

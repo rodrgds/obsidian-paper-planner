@@ -24,6 +24,12 @@ body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs > .workspace-tab-hea
 	display: none;
 }
 
+/* Prevent any one-frame flash of Obsidian's empty view when Paper Planner is
+   set as the default empty page. New tabs (Cmd+T) beside another tab keep it. */
+body.pp-default-home .mod-root > .workspace-tabs:only-child > .workspace-tab-container > .workspace-leaf:only-child .empty-state {
+	visibility: hidden;
+}
+
 /* When the left sidebar is collapsed, keep its expand button floating cleanly
    beside the macOS window controls on the planner header row. */
 body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs.mod-top-left-space {
