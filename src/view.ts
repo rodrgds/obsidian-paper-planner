@@ -166,6 +166,8 @@ export class PaperPlannerView extends ItemView {
 	private modeAnimTimer = 0;
 	/** The week a slide is gliding to (-1, 0 or 1), until it comes to rest. */
 	private heading: number | null = null;
+	/** Active horizontal glide animation frame, if any. */
+	private slideRaf = 0;
 	private headerControls: HTMLElement | null = null;
 	/** A finger is on an entry: its long press is ours, not a context menu. */
 	private touching = false;
@@ -349,6 +351,7 @@ export class PaperPlannerView extends ItemView {
 		window.clearTimeout(this.swipe.timer);
 		window.clearTimeout(this.vSwipe.timer);
 		window.clearTimeout(this.modeAnimTimer);
+		this.cancelSlide();
 		for (const pane of this.panes) this.dropPane(pane);
 		this.panes = [];
 		this.days = [];
@@ -618,14 +621,48 @@ export class PaperPlannerView extends ItemView {
 		} else this.goTo(today);
 	}
 
-	/** Scroll to the previous or next week (or back to this one, 0), as a swipe would. */
+	private cancelSlide(): void {
+		if (!this.slideRaf) return;
+		window.cancelAnimationFrame(this.slideRaf);
+		this.slideRaf = 0;
+		if (!this.swipe.active) this.trackEl.removeClass("is-swiping");
+	}
+
+	/** Scroll to the previous or next week (or back to this one, 0) with a crisp 180ms glide. */
 	private slide(dir: 1 | 0 | -1): void {
 		const width = this.trackEl.clientWidth;
 		if (!width) return;
+		this.cancelSlide();
+		const target = (1 + dir) * width;
 		const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.heading = dir;
-		this.trackEl.scrollTo({ left: (1 + dir) * width, behavior: smooth ? "smooth" : "instant" });
-		if (!smooth) this.settle();
+		if (!smooth) {
+			this.trackEl.scrollLeft = target;
+			this.settle();
+			return;
+		}
+		const from = this.trackEl.scrollLeft;
+		if (Math.abs(target - from) <= 1) {
+			this.trackEl.scrollLeft = target;
+			this.settle();
+			return;
+		}
+		const duration = 180;
+		const started = performance.now();
+		this.trackEl.addClass("is-swiping");
+		const tick = (now: number) => {
+			const t = Math.min(1, (now - started) / duration);
+			const eased = 1 - (1 - t) ** 3;
+			this.trackEl.scrollLeft = from + (target - from) * eased;
+			if (t < 1) {
+				this.slideRaf = window.requestAnimationFrame(tick);
+			} else {
+				this.slideRaf = 0;
+				this.trackEl.removeClass("is-swiping");
+				this.settle();
+			}
+		};
+		this.slideRaf = window.requestAnimationFrame(tick);
 	}
 
 	/**
@@ -662,9 +699,9 @@ export class PaperPlannerView extends ItemView {
 			swipe.dx = 0;
 			this.trackEl.addClass("is-swiping");
 		}
-		swipe.dx = Math.max(-width, Math.min(width, swipe.dx + e.deltaX));
+		swipe.dx = Math.max(-width, Math.min(width, swipe.dx + e.deltaX * 1.35));
 		this.trackEl.scrollLeft = width + swipe.dx;
-		if (Math.abs(swipe.dx) > Math.min(width / 5, 140)) {
+		if (Math.abs(swipe.dx) > Math.min(width / 7, 90)) {
 			swipe.done = true;
 			swipe.coast = { dir: Math.sign(swipe.dx), at: performance.now(), low: Math.abs(e.deltaX) };
 			this.slide(swipe.dx > 0 ? 1 : -1);
@@ -803,7 +840,7 @@ export class PaperPlannerView extends ItemView {
 		swipe.active = false;
 		swipe.done = false;
 		swipe.dx = 0;
-		this.trackEl.removeClass("is-swiping");
+		if (!this.slideRaf) this.trackEl.removeClass("is-swiping");
 	}
 
 	/**
@@ -842,6 +879,7 @@ export class PaperPlannerView extends ItemView {
 	private land(): void {
 		const width = this.trackEl.clientWidth;
 		if (!width) return;
+		this.cancelSlide();
 		const x = this.trackEl.scrollLeft;
 		if (this.heading === null && Math.abs(x - width) <= 1) return;
 		this.trackEl.scrollLeft = (1 + (this.heading ?? Math.round(x / width) - 1)) * width;
