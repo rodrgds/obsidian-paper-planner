@@ -1037,7 +1037,7 @@ export class PaperPlannerView extends ItemView {
 	}
 
 	private modeLadder(): Mode[] {
-		return this.plugin.settings.quarters ? ["year", "week", "day"] : ["week", "day"];
+		return this.plugin.settings.quarters ? ["day", "week", "year"] : ["day", "week"];
 	}
 
 	private adjacentMode(dir: 1 | -1): Mode | null {
