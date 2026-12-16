@@ -6,6 +6,7 @@ import {
 	Menu,
 	Notice,
 	Platform,
+	requestUrl,
 	type TAbstractFile,
 	TFile,
 	type ViewStateResult,
@@ -45,6 +46,17 @@ import {
 	weekInQuarter,
 } from "./quarter";
 import { mergeEntries } from "./recurring";
+import {
+	collectUnfinishedTasks,
+	filterSnoozed,
+	parseRadarFeed,
+	pruneSnoozes,
+	type RadarCache,
+	type RadarItem,
+	radarFreshness,
+	sortRadarItems,
+	type UnfinishedTask,
+} from "./radar";
 import { addDays, isoDate, shortDate, startOfDay, weekDays, weekRangeLabel, weekStartOf, weekdayName } from "./week";
 
 export const VIEW_TYPE = "paper-planner";
@@ -105,6 +117,8 @@ interface Pane {
 	goals: string;
 	/** A focus is being typed in: redrawing would close its input. */
 	typing: boolean;
+	/** Optional Radar / Worry-About strip on today's dashboard pane. */
+	radar?: HTMLElement;
 	days: Day[];
 }
 
@@ -140,6 +154,15 @@ export class PaperPlannerView extends ItemView {
 	private flip = { dir: 0, timer: 0 };
 	private edgeEls: HTMLElement[] = [];
 	private modeBtns = new Map<Mode, HTMLElement>();
+	/** Quiet header status dot when a Radar feed URL is configured. */
+	private radarDotEl!: HTMLElement;
+	private radarCache: RadarCache | null = null;
+	private radarSnoozes: Record<string, string> = {};
+	private radarExpanded = false;
+	private radarError = "";
+	private radarTimer = 0;
+	private radarInFlight = false;
+	private unfinished: UnfinishedTask[] = [];
 	/** The current week's place in its quarter and its focus, in the header when there is room. */
 	private infoEl!: HTMLElement;
 	private prevEl!: HTMLElement;
@@ -187,6 +210,7 @@ export class PaperPlannerView extends ItemView {
 		super(leaf);
 		// Let opening a note replace the home planner instead of leaving it behind as a tab.
 		this.navigation = true;
+		this.mode = plugin.settings.defaultMode === "day" ? "day" : "week";
 		this.day = startOfDay(new Date());
 		this.start = weekStartOf(this.day, plugin.settings.weekStart);
 		this.page = this.start;
@@ -241,6 +265,12 @@ export class PaperPlannerView extends ItemView {
 			});
 			this.modeBtns.set(def.mode, btn);
 		}
+		this.radarDotEl = header.createEl("button", { cls: "pp-radar-dot", attr: { type: "button" } });
+		this.radarDotEl.hide();
+		this.registerDomEvent(this.radarDotEl, "click", () => {
+			if (this.mode !== "day") this.setMode("day", { day: new Date() });
+			else void this.refreshRadar(true);
+		});
 		this.infoEl = header.createDiv({ cls: "pp-week-info" });
 		this.prevEl = prev;
 		this.nextEl = next;
@@ -339,11 +369,13 @@ export class PaperPlannerView extends ItemView {
 				const path = this.quarterNote(pane.quarter);
 				if (pane.kind === "week" && (path === file.path || path === oldPath)) void this.loadGoals(pane);
 			}
+			if (this.mode === "day") void this.loadUnfinished();
 		};
-		// A focus tagged or ticked in a daily note: the year's weeks read the
+		// A focus tagged or ticked in a daily note: the year's and day's quarter week marks read the
 		// metadata cache, so they follow it rather than the file.
 		const onMeta = (file: TFile) => {
-			if (this.mode === "year" && file.path.startsWith(`${dailySettings(this.app).folder}/`)) this.refreshWeeks();
+			if ((this.mode === "year" || this.mode === "day") && file.path.startsWith(`${dailySettings(this.app).folder}/`))
+				this.refreshWeeks();
 		};
 		this.registerEvent(this.app.metadataCache.on("changed", onMeta));
 		this.registerEvent(this.app.metadataCache.on("deleted", onMeta));
@@ -352,6 +384,11 @@ export class PaperPlannerView extends ItemView {
 		this.registerEvent(this.app.vault.on("delete", (f) => onFile(f)));
 		this.registerEvent(this.app.vault.on("rename", (f, old) => onFile(f, old)));
 
+		this.loadRadarStorage();
+		this.registerDomEvent(document, "visibilitychange", () => {
+			if (document.visibilityState === "visible") void this.refreshRadar(false);
+		});
+		this.registerDomEvent(window, "focus", () => void this.refreshRadar(false));
 		this.applySettings();
 		void this.plugin.fillRecurring(false);
 		// Get Obsidian's editor ready while idle, so the first click is as quick as the rest.
@@ -366,6 +403,7 @@ export class PaperPlannerView extends ItemView {
 		window.clearTimeout(this.swipe.timer);
 		window.clearTimeout(this.vSwipe.timer);
 		window.clearTimeout(this.modeAnimTimer);
+		window.clearInterval(this.radarTimer);
 		this.cancelSlide();
 		for (const pane of this.panes) this.dropPane(pane);
 		this.panes = [];
@@ -381,6 +419,8 @@ export class PaperPlannerView extends ItemView {
 	applySettings(): void {
 		this.contentEl.style.setProperty("--pp-image-lines", String(this.plugin.settings.imageLines));
 		this.render();
+		this.scheduleRadar();
+		void this.refreshRadar(false);
 	}
 
 	getState(): Record<string, unknown> {
@@ -459,10 +499,11 @@ export class PaperPlannerView extends ItemView {
 		return this.buildPane(start);
 	}
 
-	/** A day's dashboard page: today's editable scratchpad beside the current quarter's goals. */
+	/** A day's dashboard page: optional worry-about radar strip over today's scratchpad and quarter goals. */
 	private buildDashboard(date: Date): Pane {
 		const page = createDiv({ cls: "pp-page is-day" });
 		const grid = page.createDiv({ cls: "pp-dashboard" });
+		const radar = grid.createDiv({ cls: "pp-radar is-empty" });
 		const todayIso = isoDate(new Date());
 		const q = quarterOf(date);
 		const pane: Pane = {
@@ -474,6 +515,7 @@ export class PaperPlannerView extends ItemView {
 			quarter: q,
 			goals: "",
 			typing: false,
+			radar,
 			days: [],
 		};
 		const dayCard = this.buildDay(pane, grid, date, todayIso, 1);
@@ -488,7 +530,275 @@ export class PaperPlannerView extends ItemView {
 			grid.addClass("is-solo");
 		}
 		pane.days = cards;
+		this.drawRadarForPane(pane);
 		return pane;
+	}
+
+	private loadRadarStorage(): void {
+		const appAny = this.app as unknown as {
+			loadLocalStorage?: (key: string) => unknown;
+		};
+		try {
+			const rawCache = appAny.loadLocalStorage?.("paper-planner:radar-cache");
+			if (rawCache && typeof rawCache === "object") {
+				const parsed = parseRadarFeed((rawCache as { feed?: unknown }).feed);
+				const fetchedAt = Number((rawCache as { fetchedAt?: unknown }).fetchedAt);
+				if (parsed && Number.isFinite(fetchedAt)) this.radarCache = { feed: parsed, fetchedAt };
+			}
+			const rawSnooze = appAny.loadLocalStorage?.("paper-planner:radar-snooze");
+			if (rawSnooze && typeof rawSnooze === "object") {
+				this.radarSnoozes = pruneSnoozes(rawSnooze as Record<string, string>, isoDate(new Date()));
+			}
+		} catch {
+			// Ignore malformed per-device cache.
+		}
+	}
+
+	private saveRadarStorage(): void {
+		const appAny = this.app as unknown as {
+			saveLocalStorage?: (key: string, value: unknown) => void;
+		};
+		try {
+			appAny.saveLocalStorage?.("paper-planner:radar-cache", this.radarCache);
+			appAny.saveLocalStorage?.("paper-planner:radar-snooze", this.radarSnoozes);
+		} catch {
+			// Ignore quota errors on restricted environments.
+		}
+	}
+
+	private scheduleRadar(): void {
+		window.clearInterval(this.radarTimer);
+		this.radarTimer = 0;
+		if (!this.plugin.settings.radarUrl) {
+			this.drawAllRadar();
+			return;
+		}
+		const minutes = Math.max(1, Math.min(60, this.plugin.settings.radarMinutes || 5));
+		this.radarTimer = window.setInterval(() => {
+			if (document.visibilityState === "visible") void this.refreshRadar(false);
+		}, minutes * 60_000);
+	}
+
+	private async refreshRadar(force: boolean): Promise<void> {
+		const url = this.plugin.settings.radarUrl;
+		if (!url) {
+			this.radarError = "";
+			this.drawAllRadar();
+			return;
+		}
+		const intervalMs = Math.max(1, Math.min(60, this.plugin.settings.radarMinutes || 5)) * 60_000;
+		if (!force && this.radarCache && Date.now() - this.radarCache.fetchedAt < intervalMs - 5_000) {
+			this.drawAllRadar();
+			return;
+		}
+		if (this.radarInFlight) return;
+		this.radarInFlight = true;
+		try {
+			const headers: Record<string, string> = { Accept: "application/json" };
+			if (this.plugin.settings.radarToken) headers.Authorization = `Bearer ${this.plugin.settings.radarToken}`;
+			const res = await requestUrl({ url, method: "GET", headers, throw: false });
+			if (res.status < 200 || res.status >= 300) {
+				this.radarError = `HTTP ${res.status}`;
+			} else {
+				const parsed = parseRadarFeed(res.json);
+				if (parsed) {
+					this.radarCache = { feed: parsed, fetchedAt: Date.now() };
+					this.radarError = "";
+					this.saveRadarStorage();
+				} else {
+					this.radarError = "Invalid radar JSON";
+				}
+			}
+		} catch {
+			this.radarError = "Unreachable";
+		} finally {
+			this.radarInFlight = false;
+			this.drawAllRadar();
+		}
+	}
+
+	private async loadUnfinished(): Promise<void> {
+		const today = startOfDay(new Date());
+		const weekStart = weekStartOf(today, this.plugin.settings.weekStart);
+		const earlier: Array<{ date: Date; dayLabel: string; text: string }> = [];
+		for (const date of weekDays(weekStart)) {
+			if (date.getTime() >= today.getTime()) break;
+			const file = this.app.vault.getFileByPath(dailyPath(this.app, date));
+			if (!file) continue;
+			const text = await this.app.vault.cachedRead(file);
+			earlier.push({ date, dayLabel: weekdayName(date).slice(0, 3), text });
+		}
+		this.unfinished = collectUnfinishedTasks(earlier);
+		this.drawAllRadar();
+	}
+
+	private async moveUnfinishedToToday(): Promise<void> {
+		if (!this.unfinished.length) return;
+		const tasks = [...this.unfinished];
+		const byIso = new Map<string, UnfinishedTask[]>();
+		for (const t of tasks) {
+			const k = isoDate(t.date);
+			const list = byIso.get(k) ?? [];
+			list.push(t);
+			byIso.set(k, list);
+		}
+		await editDailyNote(this.app, new Date(), (text) =>
+			mergeEntries(
+				text,
+				tasks.map((t) => t.raw),
+			),
+		);
+		for (const list of byIso.values()) {
+			const sorted = [...list].sort((a, b) => b.line - a.line);
+			await editDailyNote(this.app, sorted[0].date, (text) => {
+				let next = text;
+				for (const item of sorted) next = deleteLine(item.line, item.raw)(next).text;
+				return next;
+			});
+		}
+		new Notice(`Moved ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} to today.`);
+		await this.loadUnfinished();
+	}
+
+	private snoozeRadarItem(id: string): void {
+		const todayIso = isoDate(new Date());
+		this.radarSnoozes = pruneSnoozes({ ...this.radarSnoozes, [id]: todayIso }, todayIso);
+		this.saveRadarStorage();
+		this.drawAllRadar();
+	}
+
+	private activeRadarItems(): RadarItem[] {
+		if (!this.plugin.settings.radarUrl || !this.radarCache) return [];
+		const todayIso = isoDate(new Date());
+		return sortRadarItems(filterSnoozed(this.radarCache.feed.items, this.radarSnoozes, todayIso));
+	}
+
+	private drawAllRadar(): void {
+		this.drawRadarDot();
+		for (const pane of this.panes) {
+			if (pane.kind === "day") this.drawRadarForPane(pane);
+		}
+	}
+
+	private drawRadarDot(): void {
+		if (!this.radarDotEl) return;
+		const url = this.plugin.settings.radarUrl;
+		if (!url) {
+			this.radarDotEl.hide();
+			return;
+		}
+		this.radarDotEl.show();
+		const items = this.activeRadarItems();
+		const fresh = this.radarCache
+			? radarFreshness(this.radarCache.feed.generatedAt, this.radarCache.fetchedAt, Date.now())
+			: null;
+		const crit = items.filter((i) => i.severity === "critical").length;
+		const warn = items.filter((i) => i.severity === "warning").length;
+		this.radarDotEl.removeClass("is-critical", "is-warning", "is-quiet");
+		let label: string;
+		if (crit > 0) {
+			this.radarDotEl.addClass("is-critical");
+			label = `Radar · ${crit} critical${warn ? `, ${warn} warning` : ""}${fresh ? ` · ${fresh.agoLabel}` : ""}`;
+		} else if (warn > 0 || fresh?.stale || this.radarError) {
+			this.radarDotEl.addClass("is-warning");
+			label =
+				warn > 0
+					? `Radar · ${warn} ${warn === 1 ? "warning" : "warnings"}${fresh ? ` · ${fresh.agoLabel}` : ""}`
+					: fresh?.stale
+						? `Radar · stale (last updated ${fresh.clockLabel})`
+						: `Radar · ${this.radarError}`;
+		} else {
+			this.radarDotEl.addClass("is-quiet");
+			label = `Radar · all quiet${fresh ? ` · ${fresh.agoLabel}` : ""}`;
+		}
+		this.radarDotEl.setAttr("aria-label", label);
+		this.radarDotEl.setAttr("title", label);
+	}
+
+	private drawRadarForPane(pane: Pane): void {
+		const el = pane.radar;
+		if (!el) return;
+		el.empty();
+		const todayIso = isoDate(new Date());
+		if (isoDate(pane.start) !== todayIso) {
+			el.addClass("is-empty");
+			return;
+		}
+		const items = this.activeRadarItems();
+		const fresh = this.radarCache
+			? radarFreshness(this.radarCache.feed.generatedAt, this.radarCache.fetchedAt, Date.now())
+			: null;
+		const showUnfinished = this.unfinished.length > 0 && (this.radarSnoozes["local.unfinished"] ?? "") < todayIso;
+		const showStale = !!this.plugin.settings.radarUrl && (fresh?.stale || (!!this.radarError && !this.radarCache));
+
+		if (!items.length && !showUnfinished && !showStale) {
+			el.addClass("is-empty");
+			return;
+		}
+		el.removeClass("is-empty");
+
+		const limit = this.radarExpanded ? items.length : 5;
+		for (const item of items.slice(0, limit)) {
+			const row = el.createDiv({ cls: `pp-radar-row is-${item.severity}` });
+			row.createSpan({ cls: "pp-radar-sev" });
+			const main = row.createEl(item.url ? "a" : "span", {
+				cls: "pp-radar-main",
+				attr: item.url ? { href: item.url, target: "_blank", rel: "noopener noreferrer" } : undefined,
+			});
+			main.createSpan({ cls: "pp-radar-title", text: item.title });
+			if (item.detail) main.createSpan({ cls: "pp-radar-detail", text: item.detail });
+			const dismiss = row.createEl("button", {
+				cls: "pp-radar-dismiss",
+				attr: { type: "button", "aria-label": "Snooze until tomorrow" },
+				text: "×",
+			});
+			dismiss.addEventListener("click", (e) => {
+				e.stopPropagation();
+				this.snoozeRadarItem(item.id);
+			});
+		}
+
+		if (items.length > 5) {
+			const toggle = el.createEl("button", {
+				cls: "pp-radar-more",
+				attr: { type: "button" },
+				text: this.radarExpanded ? "Show fewer" : `+${items.length - 5} more`,
+			});
+			toggle.addEventListener("click", () => {
+				this.radarExpanded = !this.radarExpanded;
+				this.drawAllRadar();
+			});
+		}
+
+		if (showUnfinished) {
+			const days = [...new Set(this.unfinished.map((t) => t.dayLabel))];
+			const n = this.unfinished.length;
+			const row = el.createDiv({ cls: "pp-radar-row is-info" });
+			row.createSpan({ cls: "pp-radar-sev" });
+			const main = row.createSpan({ cls: "pp-radar-main" });
+			main.createSpan({ cls: "pp-radar-title", text: `${n} unfinished from ${days.join(", ")}` });
+			const moveBtn = row.createEl("button", {
+				cls: "pp-radar-action",
+				attr: { type: "button" },
+				text: "Move to today",
+			});
+			moveBtn.addEventListener("click", () => void this.moveUnfinishedToToday());
+			const dismiss = row.createEl("button", {
+				cls: "pp-radar-dismiss",
+				attr: { type: "button", "aria-label": "Dismiss until tomorrow" },
+				text: "×",
+			});
+			dismiss.addEventListener("click", () => this.snoozeRadarItem("local.unfinished"));
+		}
+
+		if (showStale) {
+			const msg = fresh?.stale
+				? `Radar last updated ${fresh.clockLabel}`
+				: `Radar unreachable (${this.radarError})`;
+			const row = el.createDiv({ cls: "pp-radar-row is-stale" });
+			row.createSpan({ cls: "pp-radar-sev" });
+			row.createSpan({ cls: "pp-radar-detail", text: msg });
+		}
 	}
 
 	private quarterNote(quarter: Quarter): string {
@@ -1004,6 +1314,8 @@ export class PaperPlannerView extends ItemView {
 			this.weekTitleEl.empty();
 			this.weekTitleEl.appendText(`${weekdayName(this.day)}, ${shortDate(this.day)}`);
 			this.weekTitleEl.createSpan({ cls: "pp-title-year", text: `, ${this.day.getFullYear()}` });
+			void this.loadUnfinished();
+			this.drawAllRadar();
 			void this.plugin.fillRecurring(false);
 			return;
 		}

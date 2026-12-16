@@ -22,6 +22,7 @@ mock.module("obsidian", () => ({
 	Menu: Stub,
 	Notice: Stub,
 	Platform: { isMobile: false },
+	requestUrl: async () => ({ status: 200, json: null }),
 	TFile: Stub,
 	debounce: (fn: unknown) => fn,
 	setIcon: () => {},

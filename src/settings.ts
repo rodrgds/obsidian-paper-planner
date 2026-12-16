@@ -16,6 +16,14 @@ export interface PlannerSettings {
 	defaultWhenEmpty: boolean;
 	/** Hide the tab bar when the planner is the only tab in its pane. */
 	hideSoleTab: boolean;
+	/** Which mode new planner views open on. */
+	defaultMode: "day" | "week";
+	/** Optional JSON feed URL for the Day dashboard's Radar strip. */
+	radarUrl: string;
+	/** Optional Bearer token for the Radar feed. */
+	radarToken: string;
+	/** How often (in minutes) to refresh the Radar feed while visible. */
+	radarMinutes: number;
 }
 
 export const DEFAULT_SETTINGS: PlannerSettings = {
@@ -28,6 +36,10 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
 	quarterFolder: "quarters",
 	defaultWhenEmpty: true,
 	hideSoleTab: true,
+	defaultMode: "week",
+	radarUrl: "",
+	radarToken: "",
+	radarMinutes: 5,
 };
 
 export class PlannerSettingTab extends PluginSettingTab {
@@ -52,6 +64,20 @@ export class PlannerSettingTab extends PluginSettingTab {
 					.setValue(s.weekStart)
 					.onChange(async (v) => {
 						s.weekStart = v as WeekStart;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Open on")
+			.setDesc("Which view a new Paper Planner opens on.")
+			.addDropdown((d) =>
+				d
+					.addOption("day", "Day (Dashboard)")
+					.addOption("week", "Week")
+					.setValue(s.defaultMode)
+					.onChange(async (v) => {
+						s.defaultMode = v === "day" ? "day" : "week";
 						await this.plugin.saveSettings();
 					}),
 			);
@@ -147,6 +173,47 @@ export class PlannerSettingTab extends PluginSettingTab {
 						s.imageLines = v;
 						await this.plugin.saveSettings();
 					}),
+			);
+
+		new Setting(containerEl).setName("Radar (Day dashboard)").setHeading();
+
+		new Setting(containerEl)
+			.setName("Radar feed URL")
+			.setDesc("Optional JSON endpoint returning { version, generatedAt, items } for the Day dashboard. Leave empty to hide.")
+			.addText((t) =>
+				t
+					.setPlaceholder("https://radar.example.com/radar.json")
+					.setValue(s.radarUrl)
+					.onChange(async (v) => {
+						s.radarUrl = v.trim();
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Radar bearer token")
+			.setDesc("Optional Authorization: Bearer token sent when fetching the Radar feed.")
+			.addText((t) => {
+				t.inputEl.type = "password";
+				t.setPlaceholder("Optional token")
+					.setValue(s.radarToken)
+					.onChange(async (v) => {
+						s.radarToken = v.trim();
+						await this.plugin.saveSettings();
+					});
+			});
+
+		new Setting(containerEl)
+			.setName("Refresh interval (minutes)")
+			.setDesc("How often to poll the Radar feed while Paper Planner is visible.")
+			.addText((t) =>
+				t.setValue(String(s.radarMinutes)).onChange(async (v) => {
+					const n = Number.parseInt(v, 10);
+					if (Number.isFinite(n) && n >= 1 && n <= 60) {
+						s.radarMinutes = n;
+						await this.plugin.saveSettings();
+					}
+				}),
 			);
 	}
 }

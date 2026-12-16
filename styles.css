@@ -910,8 +910,8 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	height: 13px;
 }
 
-/* Day (Dashboard) page: spacious editable today scratchpad beside the
-   current quarter's goals (and future worry-about alerts above them). */
+/* Day (Dashboard) page: optional radar strip atop today's scratchpad and
+   the current quarter's goals. */
 .paper-planner .pp-dashboard {
 	display: grid;
 	flex: 1 0 0;
@@ -919,12 +919,174 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	box-sizing: border-box;
 	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
 	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-	grid-template-rows: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
 	gap: var(--pp-gap);
 }
 
 .paper-planner .pp-dashboard.is-solo {
 	grid-template-columns: minmax(0, 1fr);
+}
+
+.paper-planner .pp-radar {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px var(--size-4-3, 12px);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	background: var(--background-primary);
+	font-size: var(--font-ui-small, 13px);
+}
+
+.paper-planner .pp-radar.is-empty {
+	display: none;
+}
+
+.paper-planner .pp-radar-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 22px;
+	line-height: 1.35;
+}
+
+.paper-planner .pp-radar-sev {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--text-faint);
+}
+
+.paper-planner .pp-radar-row.is-critical .pp-radar-sev {
+	background: var(--color-red);
+}
+
+.paper-planner .pp-radar-row.is-warning .pp-radar-sev {
+	background: var(--color-yellow);
+}
+
+.paper-planner .pp-radar-row.is-info .pp-radar-sev {
+	background: var(--text-muted);
+}
+
+.paper-planner .pp-radar-main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	color: var(--text-normal);
+	text-decoration: none;
+	overflow: hidden;
+}
+
+.paper-planner a.pp-radar-main:hover .pp-radar-title {
+	text-decoration: underline;
+}
+
+.paper-planner .pp-radar-title {
+	font-weight: var(--font-medium, 500);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.paper-planner .pp-radar-detail {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller, 12px);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.paper-planner .pp-radar-action {
+	flex: none;
+	height: 22px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller, 12px);
+	box-shadow: none;
+}
+
+.paper-planner .pp-radar-dismiss {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-faint);
+	font-size: 14px;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0.7;
+}
+
+.paper-planner .pp-radar-dismiss:hover {
+	color: var(--text-normal);
+	background: transparent;
+	opacity: 1;
+}
+
+.paper-planner .pp-radar-more {
+	align-self: flex-start;
+	height: auto;
+	padding: 2px 0 0 15px;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller, 12px);
+	cursor: pointer;
+}
+
+.paper-planner .pp-radar-more:hover {
+	color: var(--text-normal);
+	background: transparent;
+}
+
+.pp-view .pp-radar-dot {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	margin-left: 4px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+.pp-view .pp-radar-dot::after {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--text-faint);
+	opacity: 0.45;
+}
+
+.pp-view .pp-radar-dot.is-warning::after {
+	background: var(--color-orange, var(--color-yellow));
+	opacity: 1;
+}
+
+.pp-view .pp-radar-dot.is-critical::after {
+	background: var(--color-red);
+	opacity: 1;
+}
+
+.pp-view .pp-radar-dot:hover {
+	background: transparent;
+}
+
+.pp-view .pp-radar-dot:hover::after {
+	opacity: 1;
 }
 
 .paper-planner .pp-dash-side {
