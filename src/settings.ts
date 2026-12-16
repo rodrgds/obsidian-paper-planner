@@ -114,7 +114,7 @@ export class PlannerSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Quarterly goals")
-			.setDesc("A year view of each quarter's goals, and the goals and #focus tasks above every week.")
+			.setDesc("Show quarterly goals in the Day dashboard and Year view.")
 			.addToggle((t) =>
 				t.setValue(s.quarters).onChange(async (v) => {
 					s.quarters = v;
