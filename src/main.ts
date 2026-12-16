@@ -21,6 +21,10 @@ export default class PaperPlannerPlugin extends Plugin {
 	private running = false;
 	/** Guard while replacing an empty workspace with the default planner view. */
 	private fillingEmpty = false;
+	/** Guard while collapsing a duplicate planner tab back into the existing one. */
+	private deduping = false;
+	/** The single open Paper Planner leaf, so opening it again focuses this one. */
+	private primaryLeaf: WorkspaceLeaf | null = null;
 	/** When the recurring note was last typed in on this device. */
 	private editedAt = 0;
 
@@ -58,7 +62,12 @@ export default class PaperPlannerPlugin extends Plugin {
 			);
 			this.registerEvent(
 				this.app.workspace.on("active-leaf-change", () => {
-					this.syncSoleTabClasses();
+					queueMicrotask(() => this.syncHomeState());
+				}),
+			);
+			this.registerEvent(
+				this.app.workspace.on("file-open", () => {
+					queueMicrotask(() => this.syncHomeState());
 				}),
 			);
 			this.registerEvent(
@@ -135,7 +144,60 @@ export default class PaperPlannerPlugin extends Plugin {
 		return leaf.getViewState().type || leaf.view.getViewType();
 	}
 
+	private plannerLeaves(): WorkspaceLeaf[] {
+		const leaves: WorkspaceLeaf[] = [];
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			if (this.leafType(leaf) === VIEW_TYPE) leaves.push(leaf);
+		});
+		return leaves;
+	}
+
+	private async dedupePlannerLeaves(): Promise<boolean> {
+		const leaves = this.plannerLeaves();
+		if (leaves.length <= 1) {
+			this.primaryLeaf = leaves[0] ?? null;
+			return false;
+		}
+		if (this.deduping) return true;
+		this.deduping = true;
+		try {
+			const existing = this.primaryLeaf && leaves.includes(this.primaryLeaf) ? this.primaryLeaf : leaves[0];
+			this.primaryLeaf = existing;
+			for (const dup of leaves) {
+				if (dup === existing) continue;
+				const history = (
+					dup as unknown as {
+						history?: {
+							backHistory?: Array<{ state?: { type?: string } }>;
+							forwardHistory?: unknown[];
+							back?: () => Promise<void>;
+						};
+					}
+				).history;
+				const prev = history?.backHistory?.[history.backHistory.length - 1];
+				if (prev && prev.state?.type !== VIEW_TYPE && typeof history?.back === "function") {
+					await history.back();
+					history.forwardHistory?.pop();
+				} else {
+					dup.detach();
+				}
+			}
+			await this.app.workspace.revealLeaf(existing);
+			this.app.workspace.setActiveLeaf(existing, { focus: true });
+		} finally {
+			this.deduping = false;
+			this.syncSoleTabClasses();
+		}
+		return true;
+	}
+
 	private syncHomeState(): void {
+		const plannerLeaves = this.plannerLeaves();
+		if (plannerLeaves.length > 1) {
+			void this.dedupePlannerLeaves();
+			return;
+		}
+		this.primaryLeaf = plannerLeaves[0] ?? null;
 		const rootLeaves: WorkspaceLeaf[] = [];
 		// Block body: iterateRootLeaves stops early if the callback returns truthy.
 		this.app.workspace.iterateRootLeaves((leaf) => {
@@ -152,6 +214,7 @@ export default class PaperPlannerPlugin extends Plugin {
 				.setViewState({ type: VIEW_TYPE, active: true })
 				.finally(() => {
 					this.fillingEmpty = false;
+					this.primaryLeaf = rootLeaves[0];
 					this.syncSoleTabClasses();
 				});
 			return;
@@ -179,13 +242,15 @@ export default class PaperPlannerPlugin extends Plugin {
 
 	async activateView(): Promise<void> {
 		const { workspace } = this.app;
-		let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+		let leaf = this.plannerLeaves()[0];
 		if (!leaf) {
 			const current = workspace.getLeaf(false);
 			leaf = this.leafType(current) === "empty" ? current : workspace.getLeaf("tab");
 			await leaf.setViewState({ type: VIEW_TYPE, active: true });
 		}
+		this.primaryLeaf = leaf;
 		await workspace.revealLeaf(leaf);
+		workspace.setActiveLeaf(leaf, { focus: true });
 	}
 
 	async saveSettings(): Promise<void> {
