@@ -1,6 +1,6 @@
 {
   "name": "obsidian-paper-planner",
-  "version": "0.8.9",
+  "version": "0.9.0",
   "private": true,
   "description": "A paper-style weekly planner view for Obsidian daily notes.",
   "scripts": {
