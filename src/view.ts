@@ -108,7 +108,7 @@ interface Pane {
 	days: Day[];
 }
 
-type Mode = "week" | "year";
+type Mode = "day" | "week" | "year";
 
 /** An entry picked up on a touch screen, following the finger. */
 interface Lifted {
@@ -132,14 +132,14 @@ export class PaperPlannerView extends ItemView {
 	private page: Date;
 	/** The week to come back to from the year. */
 	private start: Date;
+	/** The day to show in Day (Dashboard) mode. */
+	private day: Date;
 	/** The year to come back to from the week. */
 	private year = new Date().getFullYear();
 	/** An entry dragged to an edge of the strip turns the page there after a moment. */
 	private flip = { dir: 0, timer: 0 };
 	private edgeEls: HTMLElement[] = [];
-	private modeEl!: HTMLElement;
-	private modeIcon!: HTMLElement;
-	private modeText!: HTMLElement;
+	private modeBtns = new Map<Mode, HTMLElement>();
 	/** The current week's place in its quarter and its focus, in the header when there is room. */
 	private infoEl!: HTMLElement;
 	private prevEl!: HTMLElement;
@@ -187,7 +187,8 @@ export class PaperPlannerView extends ItemView {
 		super(leaf);
 		// Let opening a note replace the home planner instead of leaving it behind as a tab.
 		this.navigation = true;
-		this.start = weekStartOf(new Date(), plugin.settings.weekStart);
+		this.day = startOfDay(new Date());
+		this.start = weekStartOf(this.day, plugin.settings.weekStart);
 		this.page = this.start;
 	}
 
@@ -221,13 +222,28 @@ export class PaperPlannerView extends ItemView {
 		const next = header.createEl("button", { cls: "clickable-icon" });
 		setIcon(next, "chevron-right");
 		const today = header.createEl("button", { cls: "pp-today", text: "Today" });
-		const mode = header.createEl("button", { cls: "pp-today pp-mode" });
-		this.modeIcon = mode.createSpan({ cls: "pp-mode-icon" });
-		this.modeText = mode.createSpan({ cls: "pp-mode-text" });
+		const modes = header.createDiv({ cls: "pp-modes", attr: { role: "tablist", "aria-label": "Planner view" } });
+		this.modeBtns.clear();
+		const modeDefs: Array<{ mode: Mode; label: string; icon: string; title: string }> = [
+			{ mode: "day", label: "Day", icon: "sun", title: "Today dashboard & quarter goals" },
+			{ mode: "week", label: "Week", icon: "calendar-days", title: "Weekly grid" },
+			{ mode: "year", label: "Year", icon: "layout-grid", title: "Year's four quarters" },
+		];
+		for (const def of modeDefs) {
+			const btn = modes.createEl("button", {
+				cls: "pp-mode-btn",
+				attr: { role: "tab", "aria-label": def.title },
+			});
+			setIcon(btn.createSpan({ cls: "pp-mode-icon" }), def.icon);
+			btn.createSpan({ cls: "pp-mode-text", text: def.label });
+			this.registerDomEvent(btn, "click", () => {
+				if (this.mode !== def.mode) this.setMode(def.mode);
+			});
+			this.modeBtns.set(def.mode, btn);
+		}
 		this.infoEl = header.createDiv({ cls: "pp-week-info" });
 		this.prevEl = prev;
 		this.nextEl = next;
-		this.modeEl = mode;
 		// The weeks scroll sideways and snap. Obsidian mobile opens its sidebars
 		// on a sideways swipe; data-ignore-swipe leaves the gesture to the strip.
 		this.trackEl = root.createDiv({ cls: "pp-track", attr: { "data-ignore-swipe": "true" } });
@@ -300,7 +316,6 @@ export class PaperPlannerView extends ItemView {
 		this.registerDomEvent(prev, "click", () => move(-1));
 		this.registerDomEvent(next, "click", () => move(1));
 		this.registerDomEvent(today, "click", () => this.showToday());
-		this.registerDomEvent(mode, "click", () => this.setMode(this.mode === "year" ? "week" : "year"));
 		this.registerDomEvent(root, "keydown", (e) => {
 			if (
 				e.target instanceof HTMLInputElement ||
@@ -374,53 +389,106 @@ export class PaperPlannerView extends ItemView {
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		const mode = (state as { mode?: unknown } | null)?.mode;
-		if ((mode === "week" || mode === "year") && mode !== this.mode) {
+		if ((mode === "day" || mode === "week" || mode === "year") && mode !== this.mode) {
 			this.mode = mode;
-			if (this.modeEl) this.render();
+			if (this.modeBtns.size) this.render();
 		}
 		await super.setState(state, result);
 	}
 
-	/** Switch between the week and the year, at `start`'s week or in `year`. */
-	private setMode(mode: Mode, at: { start?: Date; year?: number } = {}): void {
+	/** Switch between Day (dashboard), Week, and Year views. */
+	private setMode(mode: Mode, at: { start?: Date; day?: Date; year?: number } = {}): void {
 		this.finishActive();
 		this.mode = mode;
-		if (at.start) this.start = weekStartOf(startOfDay(at.start), this.plugin.settings.weekStart);
+		if (at.day) {
+			this.day = startOfDay(at.day);
+			this.start = weekStartOf(this.day, this.plugin.settings.weekStart);
+		} else if (at.start) {
+			this.start = weekStartOf(startOfDay(at.start), this.plugin.settings.weekStart);
+			const today = startOfDay(new Date());
+			this.day = weekStartOf(today, this.plugin.settings.weekStart).getTime() === this.start.getTime() ? today : this.start;
+		} else if (mode === "day") {
+			const today = startOfDay(new Date());
+			const todayWeek = weekStartOf(today, this.plugin.settings.weekStart).getTime();
+			if (todayWeek === this.start.getTime()) this.day = today;
+			else if (weekStartOf(this.day, this.plugin.settings.weekStart).getTime() !== this.start.getTime()) this.day = this.start;
+		}
 		// The year opens on the one the week counts towards.
 		this.year = at.year ?? (mode === "year" ? weekInQuarter(this.start, this.plugin.settings.weekStart).quarter.year : this.year);
 		this.render();
 		this.app.workspace.requestSaveLayout();
 	}
 
-	/** Draw the week or the year, whichever is showing. */
+	/** Draw Day (dashboard), Week, or Year, whichever is showing. */
 	private render(): void {
-		if (!this.plugin.settings.quarters) this.mode = "week";
+		if (!this.plugin.settings.quarters && this.mode === "year") this.mode = "week";
 		const year = this.mode === "year";
+		const dayMode = this.mode === "day";
 		this.containerEl.toggleClass("pp-is-year", year);
-		this.modeEl.toggle(this.plugin.settings.quarters);
-		this.infoEl.toggle(this.plugin.settings.quarters && !year);
+		this.containerEl.toggleClass("pp-is-day", dayMode);
+		this.modeBtns.get("year")?.toggle(this.plugin.settings.quarters);
+		for (const [m, btn] of this.modeBtns) {
+			const active = m === this.mode;
+			btn.toggleClass("is-active", active);
+			btn.setAttr("aria-selected", String(active));
+		}
+		this.infoEl.toggle(this.plugin.settings.quarters && this.mode === "week");
 		this.infoEl.empty();
-		this.modeText.setText(year ? "Week" : "Year");
-		setIcon(this.modeIcon, year ? "calendar-days" : "layout-grid");
-		this.modeEl.setAttr("aria-label", year ? "Show the week" : "Show the year's quarters");
-		this.prevEl.setAttr("aria-label", year ? "Previous year" : "Previous week");
-		this.nextEl.setAttr("aria-label", year ? "Next year" : "Next week");
-		this.goTo(year ? new Date(this.year, 0, 1) : this.start);
+		this.prevEl.setAttr("aria-label", year ? "Previous year" : dayMode ? "Previous day" : "Previous week");
+		this.nextEl.setAttr("aria-label", year ? "Next year" : dayMode ? "Next day" : "Next week");
+		this.goTo(year ? new Date(this.year, 0, 1) : dayMode ? this.day : this.start);
 	}
 
-	/** The first day of the page holding `date`: its week, or its year. */
+	/** The first day of the page holding `date`: that day, its week, or its year. */
 	private pageStart(date: Date): Date {
 		if (this.mode === "year") return new Date(date.getFullYear(), 0, 1);
+		if (this.mode === "day") return startOfDay(date);
 		return weekStartOf(startOfDay(date), this.plugin.settings.weekStart);
 	}
 
 	/** The page `n` pages after the one starting on `start`. */
 	private shift(start: Date, n: number): Date {
-		return this.mode === "year" ? new Date(start.getFullYear() + n, 0, 1) : addDays(start, 7 * n);
+		if (this.mode === "year") return new Date(start.getFullYear() + n, 0, 1);
+		if (this.mode === "day") return addDays(start, n);
+		return addDays(start, 7 * n);
 	}
 
 	private buildPage(start: Date): Pane {
-		return this.mode === "year" ? this.buildYear(start.getFullYear()) : this.buildPane(start);
+		if (this.mode === "year") return this.buildYear(start.getFullYear());
+		if (this.mode === "day") return this.buildDashboard(start);
+		return this.buildPane(start);
+	}
+
+	/** A day's dashboard page: today's editable scratchpad beside the current quarter's goals. */
+	private buildDashboard(date: Date): Pane {
+		const page = createDiv({ cls: "pp-page is-day" });
+		const grid = page.createDiv({ cls: "pp-dashboard" });
+		const todayIso = isoDate(new Date());
+		const q = quarterOf(date);
+		const pane: Pane = {
+			kind: "day",
+			start: startOfDay(date),
+			el: page,
+			grid,
+			row: createDiv(),
+			quarter: q,
+			goals: "",
+			typing: false,
+			days: [],
+		};
+		const dayCard = this.buildDay(pane, grid, date, todayIso, 1);
+		dayCard.card.addClass("pp-dash-today");
+		const cards: Day[] = [dayCard];
+		if (this.plugin.settings.quarters) {
+			const side = grid.createDiv({ cls: "pp-dash-side" });
+			const qCard = this.buildQuarter(pane, q, quarterOf(new Date()), side);
+			void this.drawWeeks(qCard);
+			cards.push(qCard);
+		} else {
+			grid.addClass("is-solo");
+		}
+		pane.days = cards;
+		return pane;
 	}
 
 	private quarterNote(quarter: Quarter): string {
@@ -448,10 +516,10 @@ export class PaperPlannerView extends ItemView {
 		return pane;
 	}
 
-	private buildQuarter(pane: Pane, quarter: Quarter, now: Quarter): Day {
+	private buildQuarter(pane: Pane, quarter: Quarter, now: Quarter, parent: HTMLElement = pane.grid): Day {
 		const { year, q } = quarter;
 		const current = year === now.year && q === now.q;
-		const { card, head, body, list, filler } = this.buildCard(pane.grid, `Q${q}`, quarterRange(q), current);
+		const { card, head, body, list, filler } = this.buildCard(parent, `Q${q}`, quarterRange(q), current);
 		card.addClass("pp-quarter");
 		const score = head.createSpan({ cls: "pp-score" });
 		const progress = createDiv({ cls: "pp-progress" });
@@ -611,7 +679,9 @@ export class PaperPlannerView extends ItemView {
 		const pages =
 			this.mode === "year"
 				? today.getFullYear() - this.page.getFullYear()
-				: Math.round((today.getTime() - this.page.getTime()) / (7 * 86_400_000));
+				: this.mode === "day"
+					? Math.round((today.getTime() - this.page.getTime()) / 86_400_000)
+					: Math.round((today.getTime() - this.page.getTime()) / (7 * 86_400_000));
 		if (pages === 0) {
 			this.center();
 			this.revealToday();
@@ -737,8 +807,19 @@ export class PaperPlannerView extends ItemView {
 		return false;
 	}
 
+	private modeLadder(): Mode[] {
+		return this.plugin.settings.quarters ? ["year", "week", "day"] : ["week", "day"];
+	}
+
+	private adjacentMode(dir: 1 | -1): Mode | null {
+		const ladder = this.modeLadder();
+		const idx = ladder.indexOf(this.mode);
+		if (idx < 0) return null;
+		const next = idx + dir;
+		return next >= 0 && next < ladder.length ? ladder[next] : null;
+	}
+
 	private onVerticalWheel(e: WheelEvent): void {
-		if (!this.plugin.settings.quarters) return;
 		const vs = this.vSwipe;
 		window.clearTimeout(vs.timer);
 		vs.timer = window.setTimeout(() => this.endVSwipe(), 150);
@@ -766,15 +847,18 @@ export class PaperPlannerView extends ItemView {
 			this.trackEl.addClass("is-vswiping");
 		}
 		vs.dy = Math.max(-240, Math.min(240, vs.dy + e.deltaY));
-		const offset = Math.max(-28, Math.min(28, -vs.dy * 0.2));
+		const dir = Math.sign(vs.dy) as 1 | -1 | 0;
+		const target = dir ? this.adjacentMode(dir) : null;
+		const scale = target ? 0.2 : 0.08;
+		const cap = target ? 28 : 10;
+		const offset = Math.max(-cap, Math.min(cap, -vs.dy * scale));
 		this.trackEl.style.transform = `translateY(${offset}px)`;
-		if (Math.abs(vs.dy) > 100) {
-			const dir = Math.sign(vs.dy) as 1 | -1;
+		if (target && Math.abs(vs.dy) > 100) {
 			vs.done = true;
-			vs.coast = { dir, at: performance.now(), low: Math.abs(e.deltaY) };
+			vs.coast = { dir: dir as 1 | -1, at: performance.now(), low: Math.abs(e.deltaY) };
 			this.trackEl.removeClass("is-vswiping");
 			this.trackEl.style.transform = "";
-			this.flipMode(dir);
+			this.flipMode(target, dir as 1 | -1);
 		}
 	}
 
@@ -789,7 +873,7 @@ export class PaperPlannerView extends ItemView {
 	}
 
 	private onPullStart(e: TouchEvent): void {
-		if (!this.plugin.settings.quarters || this.touching || e.touches.length !== 1) return;
+		if (this.touching || e.touches.length !== 1) return;
 		if (this.isScrolledDown(e.target)) return;
 		const t = e.touches[0];
 		this.pull = { active: true, locked: false, startX: t.clientX, startY: t.clientY, dy: 0 };
@@ -822,7 +906,12 @@ export class PaperPlannerView extends ItemView {
 	private onPullEnd(): void {
 		const trigger = this.pull.locked && this.pull.dy >= 72;
 		this.endPull();
-		if (trigger) this.flipMode(-1);
+		if (trigger) {
+			const ladder = this.modeLadder();
+			const idx = ladder.indexOf(this.mode);
+			const next = ladder[(idx - 1 + ladder.length) % ladder.length];
+			this.flipMode(next, -1);
+		}
 	}
 
 	private endPull(): void {
@@ -833,9 +922,9 @@ export class PaperPlannerView extends ItemView {
 		this.trackEl.style.transform = "";
 	}
 
-	/** Toggle between Week and Year views with a short directional slide. */
-	private flipMode(dir: 1 | -1): void {
-		this.setMode(this.mode === "year" ? "week" : "year");
+	/** Switch mode with a short directional slide. */
+	private flipMode(next: Mode, dir: 1 | -1): void {
+		this.setMode(next);
 		const cls = dir < 0 ? "is-mode-down" : "is-mode-up";
 		this.trackEl.removeClass("is-mode-down", "is-mode-up");
 		// Force reflow so rapid consecutive switches replay the animation.
@@ -907,6 +996,15 @@ export class PaperPlannerView extends ItemView {
 		if (this.mode === "year") {
 			this.year = this.page.getFullYear();
 			this.weekTitleEl.setText(String(this.year));
+			return;
+		}
+		if (this.mode === "day") {
+			this.day = startOfDay(this.page);
+			this.start = weekStartOf(this.day, this.plugin.settings.weekStart);
+			this.weekTitleEl.empty();
+			this.weekTitleEl.appendText(`${weekdayName(this.day)}, ${shortDate(this.day)}`);
+			this.weekTitleEl.createSpan({ cls: "pp-title-year", text: `, ${this.day.getFullYear()}` });
+			void this.plugin.fillRecurring(false);
 			return;
 		}
 		this.start = this.page;
@@ -1157,6 +1255,47 @@ export class PaperPlannerView extends ItemView {
 		pane.el.remove();
 	}
 
+	private buildDay(pane: Pane, parent: HTMLElement, date: Date, todayIso: string, nextDays: number): Day {
+		const iso = isoDate(date);
+		const { card, body, list, filler } = this.buildCard(parent, weekdayName(date), shortDate(date), iso === todayIso);
+		const later = addDays(date, nextDays);
+		const day: Day = {
+			date,
+			iso,
+			label: weekdayName(date),
+			path: dailyPath(this.app, date),
+			edit: (edit) => editDailyNote(this.app, date, edit),
+			next: {
+				title: nextDays === 1 ? "Move to tomorrow" : "Move to next week",
+				edit: (edit) => editDailyNote(this.app, later, edit),
+				done: `Moved to ${weekdayName(later)}, ${shortDate(later)}`,
+			},
+			pane,
+			quarter: null,
+			text: "",
+			frontmatter: "",
+			loaded: false,
+			card,
+			body,
+			list,
+			comp: null,
+			note: null,
+			saveTimer: null,
+			unsaved: false,
+			editing: false,
+			dirty: false,
+			timer: null,
+			queue: Promise.resolve(),
+		};
+		filler.addEventListener("click", () => {
+			this.finishActive();
+			this.startNew(day, null);
+		});
+		this.wireNoteBodyClick(day, body);
+		this.wireDrops(day, body);
+		return day;
+	}
+
 	/** Build a week's cards; their entries arrive with `reload`. */
 	private buildPane(start: Date): Pane {
 		const page = createDiv({ cls: "pp-page" });
@@ -1182,44 +1321,7 @@ export class PaperPlannerView extends ItemView {
 				stack ??= grid.createDiv({ cls: "pp-stack" });
 				parent = stack;
 			}
-			const iso = isoDate(date);
-			const { card, body, list, filler } = this.buildCard(parent, weekdayName(date), shortDate(date), iso === todayIso);
-			const later = addDays(date, 7);
-			const day: Day = {
-				date,
-				iso,
-				label: weekdayName(date),
-				path: dailyPath(this.app, date),
-				edit: (edit) => editDailyNote(this.app, date, edit),
-				next: {
-					title: "Move to next week",
-					edit: (edit) => editDailyNote(this.app, later, edit),
-					done: `Moved to ${weekdayName(later)}, ${shortDate(later)}`,
-				},
-				pane,
-				quarter: null,
-				text: "",
-				frontmatter: "",
-				loaded: false,
-				card,
-				body,
-				list,
-				comp: null,
-				note: null,
-				saveTimer: null,
-				unsaved: false,
-				editing: false,
-				dirty: false,
-				timer: null,
-				queue: Promise.resolve(),
-			};
-			filler.addEventListener("click", () => {
-				this.finishActive();
-				this.startNew(day, null);
-			});
-			this.wireNoteBodyClick(day, body);
-			this.wireDrops(day, body);
-			return day;
+			return this.buildDay(pane, parent, date, todayIso, 7);
 		});
 		void this.loadGoals(pane);
 		return pane;

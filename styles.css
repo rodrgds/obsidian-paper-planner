@@ -863,10 +863,42 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	}
 }
 
-.pp-view .pp-mode {
+.pp-view .pp-modes {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: var(--size-4-2, 8px);
+	padding: 2px;
+	border-radius: var(--radius-s, 6px);
+	background: var(--background-modifier-hover);
+}
+
+.pp-view .pp-mode-btn {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
+	height: 22px;
+	padding: 0 7px;
+	border: none;
+	border-radius: calc(var(--radius-s, 6px) - 2px);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller, 12px);
+	font-weight: var(--font-medium, 500);
+	cursor: pointer;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pp-view .pp-mode-btn:hover {
+	color: var(--text-normal);
+	background: transparent;
+}
+
+.pp-view .pp-mode-btn.is-active {
+	color: var(--text-normal);
+	background: var(--background-primary);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 .pp-view .pp-mode-icon {
@@ -874,8 +906,63 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 }
 
 .pp-view .pp-mode-icon svg {
-	width: 14px;
-	height: 14px;
+	width: 13px;
+	height: 13px;
+}
+
+/* Day (Dashboard) page: spacious editable today scratchpad beside the
+   current quarter's goals (and future worry-about alerts above them). */
+.paper-planner .pp-dashboard {
+	display: grid;
+	flex: 1 0 0;
+	min-height: 0;
+	box-sizing: border-box;
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
+	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+	gap: var(--pp-gap);
+}
+
+.paper-planner .pp-dashboard.is-solo {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.paper-planner .pp-dash-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--pp-gap);
+	min-height: 0;
+}
+
+.paper-planner .pp-dash-side > .pp-quarter {
+	flex: 1 1 0;
+	min-height: 0;
+}
+
+@container (max-width: 720px) {
+	.paper-planner .pp-dashboard {
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
+	}
+
+	.paper-planner .pp-dash-today,
+	.paper-planner .pp-dash-side {
+		flex: none;
+	}
+
+	.paper-planner .pp-dash-today {
+		min-height: calc(var(--pp-line) * 8 + 44px);
+	}
+
+	.paper-planner .pp-dash-side > .pp-quarter {
+		flex: none;
+		min-height: calc(var(--pp-line) * 6 + 64px);
+	}
+
+	.is-mobile .paper-planner .pp-dashboard > :last-child {
+		margin-bottom: calc(64px + var(--pp-bottom-inset, min(var(--safe-area-inset-bottom, 0px), 48px)));
+	}
 }
 
 /* Phones: the header has room for the week's dates or the words, not both. */
