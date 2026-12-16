@@ -1,4 +1,4 @@
-import { debounce, type Events, Notice, Platform, Plugin, type TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { debounce, type Events, Notice, Platform, Plugin, setIcon, type TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 import { dailyPath, editDailyNote } from "./dailyNotes";
 import { recurringHighlight } from "./highlight";
 import { mergeEntries, parseRecurring, planFill, removeEntries } from "./recurring";
@@ -43,6 +43,7 @@ export default class PaperPlannerPlugin extends Plugin {
 		this.addCommand({
 			id: "open",
 			name: "Open planner",
+			hotkeys: [{ modifiers: ["Mod"], key: "j" }],
 			callback: () => void this.activateView(),
 		});
 		this.addSettingTab(new PlannerSettingTab(this.app, this));
@@ -138,6 +139,9 @@ export default class PaperPlannerPlugin extends Plugin {
 		document.body.classList.remove("pp-default-home");
 		for (const el of document.querySelectorAll(".workspace-tabs.pp-home-tabs")) {
 			el.classList.remove("pp-home-tabs");
+		}
+		for (const el of document.querySelectorAll(".pp-empty-action")) {
+			el.remove();
 		}
 	}
 
@@ -275,6 +279,58 @@ export default class PaperPlannerPlugin extends Plugin {
 			return;
 		}
 		this.syncSoleTabClasses();
+		this.syncEmptyActions();
+	}
+
+	private openHotkeyText(): string {
+		const hm = (
+			this.app as unknown as {
+				hotkeyManager?: {
+					printHotkeyForCommand?: (id: string) => string;
+					getHotkeys?: (id: string) => Array<{ modifiers: string[]; key: string }> | undefined;
+					getDefaultHotkeys?: (id: string) => Array<{ modifiers: string[]; key: string }> | undefined;
+				};
+			}
+		).hotkeyManager;
+		const printed = hm?.printHotkeyForCommand?.("paper-planner:open");
+		if (printed) return ` ${printed}`;
+		const hk = (hm?.getHotkeys?.("paper-planner:open") ?? hm?.getDefaultHotkeys?.("paper-planner:open"))?.[0];
+		if (!hk) return "";
+		const map: Record<string, string> = {
+			Mod: Platform.isMacOS ? "⌘" : "Ctrl",
+			Ctrl: Platform.isMacOS ? "⌃" : "Ctrl",
+			Alt: Platform.isMacOS ? "⌥" : "Alt",
+			Shift: Platform.isMacOS ? "⇧" : "Shift",
+			Meta: Platform.isMacOS ? "⌘" : "Meta",
+		};
+		return ` ${[...hk.modifiers.map((m) => map[m] ?? m), hk.key.toUpperCase()].join(" ")}`;
+	}
+
+	/** Add an "Open Paper Planner" pill to Obsidian's new-tab action list. */
+	private syncEmptyActions(): void {
+		this.app.workspace.iterateRootLeaves((leaf) => {
+			if (this.leafType(leaf) !== "empty") return;
+			const container = (leaf as unknown as { containerEl?: HTMLElement }).containerEl;
+			const list = container?.querySelector<HTMLElement>(".empty-state-action-list");
+			if (!list || list.querySelector(".pp-empty-action")) return;
+			const btn = list.createDiv({
+				cls: "text-icon-button tappable mod-pill empty-state-action pp-empty-action",
+				attr: { tabindex: "0", role: "button", "aria-label": "Open Paper Planner" },
+			});
+			const icon = btn.createSpan({ cls: "text-button-icon" });
+			setIcon(icon, "calendar-days");
+			btn.createSpan({ cls: "text-button-label", text: "Open Paper Planner" });
+			const hotkey = this.openHotkeyText();
+			if (hotkey) btn.createSpan({ cls: "empty-state-hotkey", text: hotkey });
+			const run = () => void this.activateView();
+			btn.addEventListener("click", run);
+			btn.addEventListener("keydown", (e: KeyboardEvent) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					run();
+				}
+			});
+		});
 	}
 
 	private syncSoleTabClasses(): void {
@@ -297,9 +353,12 @@ export default class PaperPlannerPlugin extends Plugin {
 
 	async activateView(): Promise<void> {
 		const { workspace } = this.app;
+		const current = workspace.getLeaf(false);
 		let leaf = this.plannerLeaves()[0];
-		if (!leaf) {
-			const current = workspace.getLeaf(false);
+		if (leaf) {
+			// If invoked from a spare empty new tab, close that empty tab cleanly.
+			if (current !== leaf && this.leafType(current) === "empty") current.detach();
+		} else {
 			leaf = this.leafType(current) === "empty" ? current : workspace.getLeaf("tab");
 			await leaf.setViewState({ type: VIEW_TYPE, active: true });
 		}
