@@ -178,6 +178,8 @@ export class PaperPlannerView extends ItemView {
 		private plugin: PaperPlannerPlugin,
 	) {
 		super(leaf);
+		// Let opening a note replace the home planner instead of leaving it behind as a tab.
+		this.navigation = true;
 		this.start = weekStartOf(new Date(), plugin.settings.weekStart);
 		this.page = this.start;
 	}

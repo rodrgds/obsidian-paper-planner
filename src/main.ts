@@ -1,4 +1,4 @@
-import { debounce, type Events, Notice, Plugin, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
+import { debounce, type Events, Notice, Platform, Plugin, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import { dailyPath, editDailyNote } from "./dailyNotes";
 import { recurringHighlight } from "./highlight";
 import { mergeEntries, parseRecurring, planFill, removeEntries } from "./recurring";
@@ -19,6 +19,8 @@ export default class PaperPlannerPlugin extends Plugin {
 	private lastRun = "";
 	private filled: Record<string, string> = {};
 	private running = false;
+	/** Guard while replacing an empty workspace with the default planner view. */
+	private fillingEmpty = false;
 	/** When the recurring note was last typed in on this device. */
 	private editedAt = 0;
 
@@ -48,6 +50,17 @@ export default class PaperPlannerPlugin extends Plugin {
 		this.app.workspace.onLayoutReady(() => {
 			void this.fillRecurring(false);
 			this.keepStylesCurrent();
+			this.syncHomeState();
+			this.registerEvent(
+				this.app.workspace.on("layout-change", () => {
+					queueMicrotask(() => this.syncHomeState());
+				}),
+			);
+			this.registerEvent(
+				this.app.workspace.on("active-leaf-change", () => {
+					this.syncSoleTabClasses();
+				}),
+			);
 			this.registerEvent(
 				this.app.workspace.on("editor-change", (_editor, info) => {
 					if (!isRecurring(info.file?.path)) return;
@@ -107,11 +120,69 @@ export default class PaperPlannerPlugin extends Plugin {
 		this.register(() => el.detach());
 	}
 
+	onunload(): void {
+		for (const el of document.querySelectorAll(".workspace-tabs.pp-home-tabs")) {
+			el.classList.remove("pp-home-tabs");
+		}
+	}
+
+	/**
+	 * When all root tabs are closed (leaving only Obsidian's empty page), open
+	 * Paper Planner in place. Also hide the tab bar whenever Paper Planner is
+	 * the sole leaf in a desktop root tab group so it feels like a home screen.
+	 */
+	private leafType(leaf: WorkspaceLeaf): string {
+		return leaf.getViewState().type || leaf.view.getViewType();
+	}
+
+	private syncHomeState(): void {
+		const rootLeaves: WorkspaceLeaf[] = [];
+		// Block body: iterateRootLeaves stops early if the callback returns truthy.
+		this.app.workspace.iterateRootLeaves((leaf) => {
+			rootLeaves.push(leaf);
+		});
+		if (
+			this.settings.defaultWhenEmpty &&
+			!this.fillingEmpty &&
+			rootLeaves.length > 0 &&
+			rootLeaves.every((leaf) => this.leafType(leaf) === "empty")
+		) {
+			this.fillingEmpty = true;
+			void rootLeaves[0]
+				.setViewState({ type: VIEW_TYPE, active: true })
+				.finally(() => {
+					this.fillingEmpty = false;
+					this.syncSoleTabClasses();
+				});
+			return;
+		}
+		this.syncSoleTabClasses();
+	}
+
+	private syncSoleTabClasses(): void {
+		const rootLeaves: WorkspaceLeaf[] = [];
+		this.app.workspace.iterateRootLeaves((leaf) => {
+			rootLeaves.push(leaf);
+		});
+		const hide = this.settings.hideSoleTab && !Platform.isMobile && !document.body.classList.contains("is-mobile");
+		let soleTabs: HTMLElement | null = null;
+		if (hide && rootLeaves.length === 1 && this.leafType(rootLeaves[0]) === VIEW_TYPE) {
+			soleTabs =
+				(rootLeaves[0] as unknown as { containerEl?: HTMLElement }).containerEl?.closest<HTMLElement>(".workspace-tabs") ??
+				null;
+			soleTabs?.classList.add("pp-home-tabs");
+		}
+		for (const el of document.querySelectorAll<HTMLElement>(".workspace-tabs.pp-home-tabs")) {
+			if (el !== soleTabs) el.classList.remove("pp-home-tabs");
+		}
+	}
+
 	async activateView(): Promise<void> {
 		const { workspace } = this.app;
 		let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
 		if (!leaf) {
-			leaf = workspace.getLeaf("tab");
+			const current = workspace.getLeaf(false);
+			leaf = this.leafType(current) === "empty" ? current : workspace.getLeaf("tab");
 			await leaf.setViewState({ type: VIEW_TYPE, active: true });
 		}
 		await workspace.revealLeaf(leaf);
@@ -119,6 +190,7 @@ export default class PaperPlannerPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.persist();
+		this.syncHomeState();
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
 			if (leaf.view instanceof PaperPlannerView) leaf.view.applySettings();
 		}
@@ -137,6 +209,7 @@ export default class PaperPlannerPlugin extends Plugin {
 		await this.readData();
 		// Redrawing would close an entry being typed in: only for real changes.
 		if (JSON.stringify(this.settings) === before) return;
+		this.syncHomeState();
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
 			if (leaf.view instanceof PaperPlannerView) leaf.view.applySettings();
 		}

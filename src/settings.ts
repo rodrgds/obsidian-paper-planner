@@ -12,6 +12,10 @@ export interface PlannerSettings {
 	/** The year view of quarterly goals, and each week's band. */
 	quarters: boolean;
 	quarterFolder: string;
+	/** Show the planner instead of Obsidian's empty screen when all tabs are closed. */
+	defaultWhenEmpty: boolean;
+	/** Hide the tab bar when the planner is the only tab in its pane. */
+	hideSoleTab: boolean;
 }
 
 export const DEFAULT_SETTINGS: PlannerSettings = {
@@ -22,6 +26,8 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
 	doneLast: true,
 	quarters: true,
 	quarterFolder: "quarters",
+	defaultWhenEmpty: true,
+	hideSoleTab: true,
 };
 
 export class PlannerSettingTab extends PluginSettingTab {
@@ -48,6 +54,26 @@ export class PlannerSettingTab extends PluginSettingTab {
 						s.weekStart = v as WeekStart;
 						await this.plugin.saveSettings();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Default empty page")
+			.setDesc("Show the planner instead of Obsidian's empty page whenever all tabs are closed.")
+			.addToggle((t) =>
+				t.setValue(s.defaultWhenEmpty).onChange(async (v) => {
+					s.defaultWhenEmpty = v;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Hide tab bar when alone")
+			.setDesc("Hide the tab bar when the planner is the only page in its pane, so it behaves like a home screen rather than a tab.")
+			.addToggle((t) =>
+				t.setValue(s.hideSoleTab).onChange(async (v) => {
+					s.hideSoleTab = v;
+					await this.plugin.saveSettings();
+				}),
 			);
 
 		new Setting(containerEl)

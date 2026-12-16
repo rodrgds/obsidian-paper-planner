@@ -18,6 +18,55 @@
 	display: none;
 }
 
+/* When the planner is the sole page in a desktop root pane, hide its tab bar
+   so it acts as a native home screen rather than a closable tab. */
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs > .workspace-tab-header-container {
+	display: none;
+}
+
+/* When the left sidebar is collapsed, keep its expand button floating cleanly
+   beside the macOS window controls on the planner header row. */
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs.mod-top-left-space {
+	position: relative;
+}
+
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs.mod-top-left-space > .workspace-tab-header-container {
+	display: flex;
+	position: absolute;
+	top: 0;
+	left: var(--frame-left-space, 0px);
+	width: auto;
+	height: var(--header-height, 40px);
+	padding: 0 0 0 var(--size-4-2, 8px);
+	margin: 0;
+	border: none;
+	background: transparent;
+	z-index: var(--layer-cover, 5);
+	pointer-events: none;
+	align-items: center;
+}
+
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs.mod-top-left-space > .workspace-tab-header-container > :not(.sidebar-toggle-button.mod-left) {
+	display: none;
+}
+
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs.mod-top-left-space > .workspace-tab-header-container > .sidebar-toggle-button.mod-left {
+	pointer-events: auto;
+	padding: 0;
+}
+
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs.mod-top-left-space .pp-view .view-header {
+	padding-left: calc(var(--frame-left-space, 0px) + 44px);
+}
+
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs .pp-view .view-header {
+	-webkit-app-region: drag;
+}
+
+body:not(.is-mobile) .mod-root .workspace-tabs.pp-home-tabs .pp-view .view-header :is(button, input, label, a, .clickable-icon) {
+	-webkit-app-region: no-drag;
+}
+
 /* Themes such as Minimal show the header title only on hover; the week
    controls in its place stay visible. */
 body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
