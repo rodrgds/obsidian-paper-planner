@@ -159,6 +159,11 @@ export class PaperPlannerView extends ItemView {
 	 * the next swipe).
 	 */
 	private swipe = { active: false, done: false, dx: 0, timer: 0, coast: { dir: 0, at: 0, low: 0 } as Coast };
+	/** Vertical trackpad swipe to toggle between week and year (quarters) views. */
+	private vSwipe = { active: false, done: false, scrolling: false, dy: 0, timer: 0, coast: { dir: 0, at: 0, low: 0 } as Coast };
+	/** Touch pull-down from the top on mobile to toggle between week and year views. */
+	private pull = { active: false, locked: false, startX: 0, startY: 0, dy: 0 };
+	private modeAnimTimer = 0;
 	/** The week a slide is gliding to (-1, 0 or 1), until it comes to rest. */
 	private heading: number | null = null;
 	private headerControls: HTMLElement | null = null;
@@ -232,6 +237,10 @@ export class PaperPlannerView extends ItemView {
 				this.settleTimer = window.setTimeout(() => this.settle(), 150);
 			});
 		this.registerDomEvent(this.trackEl, "wheel", (e) => this.onWheel(e), { passive: false });
+		this.registerDomEvent(this.trackEl, "touchstart", (e) => this.onPullStart(e), { passive: true });
+		this.registerDomEvent(this.trackEl, "touchmove", (e) => this.onPullMove(e), { passive: false });
+		this.registerDomEvent(this.trackEl, "touchend", () => this.onPullEnd());
+		this.registerDomEvent(this.trackEl, "touchcancel", () => this.endPull());
 		// Keep the current page in view when the pane is resized or first shown.
 		// On mobile, keep the year's size steady when the keyboard shrinks the pane
 		// and scroll only the vertical container so the editing line stays visible.
@@ -338,6 +347,8 @@ export class PaperPlannerView extends ItemView {
 		this.refreshWeeks.cancel();
 		if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
 		window.clearTimeout(this.swipe.timer);
+		window.clearTimeout(this.vSwipe.timer);
+		window.clearTimeout(this.modeAnimTimer);
 		for (const pane of this.panes) this.dropPane(pane);
 		this.panes = [];
 		this.days = [];
@@ -618,14 +629,19 @@ export class PaperPlannerView extends ItemView {
 	}
 
 	/**
-	 * Trackpad swipes move exactly one week. Native scroll snapping fights a
-	 * trackpad's momentum (it springs back, or the momentum carries on into
-	 * the week after), so sideways wheel input drags the strip here instead:
-	 * past a fifth of a week it glides on to the next one and the rest of the
-	 * swipe is ignored; a shorter swipe glides back. Touch scrolls natively.
+	 * Trackpad swipes move exactly one week sideways, or zoom between Week and
+	 * Year (quarters) vertically when not scrolling inside a card. Native scroll
+	 * snapping fights a trackpad's momentum, so wheel input drives both axes
+	 * with a momentum guard (`startsNewSwipe`).
 	 */
 	private onWheel(e: WheelEvent): void {
-		if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+		if (e.ctrlKey || e.metaKey) return;
+		const vertical = !this.swipe.active && (this.vSwipe.active || Math.abs(e.deltaY) > Math.abs(e.deltaX));
+		if (vertical) {
+			this.onVerticalWheel(e);
+			return;
+		}
+		if (this.vSwipe.active || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
 		e.preventDefault();
 		const width = this.trackEl.clientWidth;
 		if (!width) return;
@@ -653,6 +669,132 @@ export class PaperPlannerView extends ItemView {
 			swipe.coast = { dir: Math.sign(swipe.dx), at: performance.now(), low: Math.abs(e.deltaX) };
 			this.slide(swipe.dx > 0 ? 1 : -1);
 		}
+	}
+
+	private canScrollVertically(target: EventTarget | null, deltaY: number): boolean {
+		let el = target instanceof HTMLElement ? target : null;
+		while (el && el !== this.trackEl) {
+			if (el.scrollHeight > el.clientHeight + 2) {
+				const oy = getComputedStyle(el).overflowY;
+				if (oy === "auto" || oy === "scroll") {
+					if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+					if (deltaY < 0 && el.scrollTop > 1) return true;
+				}
+			}
+			el = el.parentElement;
+		}
+		return false;
+	}
+
+	private isScrolledDown(target: EventTarget | null): boolean {
+		let el = target instanceof HTMLElement ? target : null;
+		while (el && el !== this.trackEl) {
+			if (el.scrollHeight > el.clientHeight + 2 && el.scrollTop > 1) return true;
+			el = el.parentElement;
+		}
+		return false;
+	}
+
+	private onVerticalWheel(e: WheelEvent): void {
+		if (!this.plugin.settings.quarters) return;
+		const vs = this.vSwipe;
+		window.clearTimeout(vs.timer);
+		vs.timer = window.setTimeout(() => this.endVSwipe(), 150);
+		if (vs.scrolling) return;
+		if (!vs.active && this.canScrollVertically(e.target, e.deltaY)) {
+			vs.scrolling = true;
+			return;
+		}
+		e.preventDefault();
+		if (vs.done) {
+			if (!startsNewSwipe(vs.coast, e.deltaY, performance.now())) return;
+			vs.active = false;
+			vs.done = false;
+		}
+		if (!vs.active) {
+			this.land();
+			vs.active = true;
+			vs.dy = 0;
+			this.trackEl.addClass("is-vswiping");
+		}
+		vs.dy = Math.max(-240, Math.min(240, vs.dy + e.deltaY));
+		const offset = Math.max(-28, Math.min(28, -vs.dy * 0.2));
+		this.trackEl.style.transform = `translateY(${offset}px)`;
+		if (Math.abs(vs.dy) > 100) {
+			const dir = Math.sign(vs.dy) as 1 | -1;
+			vs.done = true;
+			vs.coast = { dir, at: performance.now(), low: Math.abs(e.deltaY) };
+			this.trackEl.removeClass("is-vswiping");
+			this.trackEl.style.transform = "";
+			this.flipMode(dir);
+		}
+	}
+
+	private endVSwipe(): void {
+		const vs = this.vSwipe;
+		vs.active = false;
+		vs.done = false;
+		vs.scrolling = false;
+		vs.dy = 0;
+		this.trackEl.removeClass("is-vswiping");
+		this.trackEl.style.transform = "";
+	}
+
+	private onPullStart(e: TouchEvent): void {
+		if (!this.plugin.settings.quarters || this.touching || e.touches.length !== 1) return;
+		if (this.isScrolledDown(e.target)) return;
+		const t = e.touches[0];
+		this.pull = { active: true, locked: false, startX: t.clientX, startY: t.clientY, dy: 0 };
+	}
+
+	private onPullMove(e: TouchEvent): void {
+		const p = this.pull;
+		if (!p.active || this.touching || e.touches.length !== 1) {
+			this.endPull();
+			return;
+		}
+		const t = e.touches[0];
+		const dx = t.clientX - p.startX;
+		const dy = t.clientY - p.startY;
+		if (!p.locked) {
+			if (Math.hypot(dx, dy) < 10) return;
+			if (dy > 0 && dy > Math.abs(dx) * 1.5) {
+				p.locked = true;
+				this.trackEl.addClass("is-vswiping");
+			} else {
+				p.active = false;
+				return;
+			}
+		}
+		e.preventDefault();
+		p.dy = Math.max(0, dy);
+		this.trackEl.style.transform = `translateY(${Math.min(32, p.dy * 0.35)}px)`;
+	}
+
+	private onPullEnd(): void {
+		const trigger = this.pull.locked && this.pull.dy >= 72;
+		this.endPull();
+		if (trigger) this.flipMode(-1);
+	}
+
+	private endPull(): void {
+		this.pull.active = false;
+		this.pull.locked = false;
+		this.pull.dy = 0;
+		this.trackEl.removeClass("is-vswiping");
+		this.trackEl.style.transform = "";
+	}
+
+	/** Toggle between Week and Year views with a short directional slide. */
+	private flipMode(dir: 1 | -1): void {
+		this.setMode(this.mode === "year" ? "week" : "year");
+		const cls = dir < 0 ? "is-mode-down" : "is-mode-up";
+		this.trackEl.removeClass("is-mode-down", "is-mode-up");
+		// Force reflow so rapid consecutive switches replay the animation.
+		void this.trackEl.offsetWidth;
+		this.trackEl.addClass(cls);
+		window.clearTimeout(this.modeAnimTimer);
+		this.modeAnimTimer = window.setTimeout(() => this.trackEl.removeClass("is-mode-down", "is-mode-up"), 220);
 	}
 
 	private endSwipe(): void {

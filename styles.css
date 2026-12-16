@@ -115,11 +115,56 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	scroll-snap-type: x mandatory;
 	overscroll-behavior-x: contain;
 	scrollbar-width: none;
+	transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* A trackpad swipe drags the strip itself (see onWheel). */
 .paper-planner .pp-track.is-swiping {
 	scroll-snap-type: none;
+}
+
+.paper-planner .pp-track.is-vswiping {
+	transition: none;
+}
+
+@keyframes pp-mode-from-top {
+	from {
+		opacity: 0.4;
+		transform: translateY(-18px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes pp-mode-from-bottom {
+	from {
+		opacity: 0.4;
+		transform: translateY(18px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.paper-planner .pp-track.is-mode-down {
+	animation: pp-mode-from-top 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.paper-planner .pp-track.is-mode-up {
+	animation: pp-mode-from-bottom 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.paper-planner .pp-track {
+		transition: none;
+	}
+	.paper-planner .pp-track.is-mode-down,
+	.paper-planner .pp-track.is-mode-up {
+		animation: none;
+	}
 }
 
 .paper-planner .pp-track::-webkit-scrollbar {
@@ -853,13 +898,18 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 .paper-planner .pp-year {
 	display: grid;
 	flex: 1 0 0;
-	min-height: var(--pp-year-height, 28em);
+	min-height: 0;
 	box-sizing: border-box;
 	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	/* Never shorter than a quarter's card: they would overlap. */
-	grid-template-rows: repeat(2, minmax(auto, 1fr));
+	grid-template-rows: repeat(2, minmax(0, 1fr));
 	gap: var(--pp-gap);
+}
+
+.is-mobile .paper-planner .pp-year {
+	min-height: var(--pp-year-height, 28em);
+	grid-template-rows: repeat(2, minmax(auto, 1fr));
 }
 
 /* Short of room (a phone's keyboard takes half the screen), the year
