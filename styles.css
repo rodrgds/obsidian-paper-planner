@@ -632,11 +632,19 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	flex-shrink: 0;
 }
 
+.pp-view .pp-header-right {
+	margin-left: auto;
+	padding-left: var(--size-4-2, 8px);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1, 4px);
+	flex: none;
+}
+
 .pp-view .pp-modes {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
-	margin-left: var(--size-4-2, 8px);
 	padding: 2px;
 	border-radius: var(--radius-s, 6px);
 	background: var(--background-modifier-hover);
@@ -824,7 +832,6 @@ body .workspace-leaf-content.pp-view .view-header .view-header-title-container {
 	flex: none;
 	width: 18px;
 	height: 18px;
-	margin-left: 4px;
 	padding: 0;
 	border: none;
 	background: transparent;

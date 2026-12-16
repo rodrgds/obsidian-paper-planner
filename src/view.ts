@@ -231,7 +231,14 @@ export class PaperPlannerView extends ItemView {
 		const next = header.createEl("button", { cls: "clickable-icon" });
 		setIcon(next, "chevron-right");
 		const today = header.createEl("button", { cls: "pp-today", text: "Today" });
-		const modes = header.createDiv({ cls: "pp-modes", attr: { role: "tablist", "aria-label": "Planner view" } });
+		const right = header.createDiv({ cls: "pp-header-right" });
+		this.radarDotEl = right.createEl("button", { cls: "pp-radar-dot", attr: { type: "button" } });
+		this.radarDotEl.hide();
+		this.registerDomEvent(this.radarDotEl, "click", () => {
+			if (this.mode !== "day") this.setMode("day", { day: new Date() });
+			else void this.refreshRadar(true);
+		});
+		const modes = right.createDiv({ cls: "pp-modes", attr: { role: "tablist", "aria-label": "Planner view" } });
 		this.modeBtns.clear();
 		const modeDefs: Array<{ mode: Mode; label: string; icon: string; title: string }> = [
 			{ mode: "day", label: "Day", icon: "sun", title: "Today dashboard & quarter goals" },
@@ -250,12 +257,6 @@ export class PaperPlannerView extends ItemView {
 			});
 			this.modeBtns.set(def.mode, btn);
 		}
-		this.radarDotEl = header.createEl("button", { cls: "pp-radar-dot", attr: { type: "button" } });
-		this.radarDotEl.hide();
-		this.registerDomEvent(this.radarDotEl, "click", () => {
-			if (this.mode !== "day") this.setMode("day", { day: new Date() });
-			else void this.refreshRadar(true);
-		});
 		this.prevEl = prev;
 		this.nextEl = next;
 		// The weeks scroll sideways and snap. Obsidian mobile opens its sidebars
