@@ -1,7 +1,7 @@
 {
   "id": "paper-planner",
   "name": "Paper Planner",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "minAppVersion": "1.8.0",
   "description": "A paper-style weekly planner built on your daily notes, with recurring entries.",
   "author": "Rodrigo Dias",
